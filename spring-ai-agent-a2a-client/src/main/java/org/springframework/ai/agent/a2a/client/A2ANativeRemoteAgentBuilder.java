@@ -1,0 +1,83 @@
+/*
+ * Copyright 2023-present the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.springframework.ai.agent.a2a.client;
+
+import java.time.Duration;
+import java.util.function.Consumer;
+
+import org.a2aproject.sdk.client.Client;
+import org.a2aproject.sdk.client.ClientBuilder;
+import org.a2aproject.sdk.client.config.ClientConfig;
+import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransport;
+import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransportConfigBuilder;
+import org.a2aproject.sdk.spec.A2AClientException;
+import org.a2aproject.sdk.spec.AgentCard;
+
+import org.springframework.ai.agent.AbstractAgentBuilder;
+import org.springframework.util.Assert;
+
+/**
+ * Builder of an {@link A2ANativeRemoteAgent}, for the remote agent of an agent card.
+ *
+ * @author Ilayaperumal Gopinathan
+ * @author Eric Bottard
+ */
+public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeRemoteAgentBuilder> {
+
+	protected final AgentCard agentCard;
+
+	protected Consumer<ClientBuilder> clientBuilderCustomizer = clientBuilder -> {
+	};
+
+	protected Duration timeout = Duration.ofMinutes(5);
+
+	public A2ANativeRemoteAgentBuilder(AgentCard agentCard) {
+		Assert.notNull(agentCard, "agentCard must not be null");
+		this.agentCard = agentCard;
+	}
+
+	public A2ANativeRemoteAgentBuilder configureClient(Consumer<ClientBuilder> clientBuilderCustomizer) {
+		Assert.notNull(clientBuilderCustomizer, "clientBuilderCustomizer must not be null");
+		this.clientBuilderCustomizer = clientBuilderCustomizer;
+		return self();
+	}
+
+	public A2ANativeRemoteAgentBuilder timeout(Duration timeout) {
+		Assert.notNull(timeout, "timeout must not be null");
+		this.timeout = timeout;
+		return self();
+	}
+
+	A2ANativeRemoteAgent build() {
+		try {
+			ClientBuilder clientBuilder = Client.builder(this.agentCard)
+				// By default, add JSONRPC
+				.withTransport(JSONRPCTransport.class, new JSONRPCTransportConfigBuilder());
+			this.clientBuilderCustomizer.accept(clientBuilder);
+			Client streamingClient = clientBuilder.clientConfig(new ClientConfig.Builder().setStreaming(true).build())
+				.build();
+			Client nonStreamingClient = clientBuilder
+				.clientConfig(new ClientConfig.Builder().setStreaming(false).build())
+				.build();
+			return new A2ANativeRemoteAgent(this, streamingClient, nonStreamingClient);
+		}
+		catch (A2AClientException ex) {
+			throw new IllegalStateException("Could not build the A2A clients for " + this.agentCard.name(), ex);
+		}
+	}
+
+}
