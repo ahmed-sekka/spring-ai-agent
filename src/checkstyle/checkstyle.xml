@@ -189,12 +189,5 @@
 		<module name="com.puppycrawl.tools.checkstyle.checks.whitespace.WhitespaceAfterCheck" />
 		<module name="com.puppycrawl.tools.checkstyle.checks.whitespace.WhitespaceAroundCheck" />
 
-		<!-- Spring Conventions -->
-		<module name="io.spring.javaformat.checkstyle.check.SpringLambdaCheck">
-			<property name="singleArgumentParentheses" value="false"/>
-		</module>
-<!--		<module name="io.spring.javaformat.checkstyle.check.SpringCatchCheck"/>-->
-<!--		<module name="io.spring.javaformat.checkstyle.check.SpringJavadocCheck"/>-->
-<!--		<module name="io.spring.javaformat.checkstyle.check.SpringJUnit5Check"/>-->
 	</module>
 </module>
