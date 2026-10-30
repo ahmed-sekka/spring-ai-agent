@@ -27,7 +27,7 @@
 	<artifactId>spring-ai-stream-source-adapter</artifactId>
 	<packaging>jar</packaging>
 	<name>Spring AI Stream Source Adapter</name>
-	<description>Adapter from Reactor publishers to Stream Source</description>
+	<description>Temporary adapter from Reactor publishers to Stream Source, inspired from Flow.Publisher ones provided by stream-source, intended to be replaced by such capability supported at https://github.com/reactor/reactor-addons/ level</description>
 
 	<dependencies>
 

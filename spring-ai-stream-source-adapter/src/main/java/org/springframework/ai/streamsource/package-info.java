@@ -15,10 +15,12 @@
  */
 
 /**
- * Adapter from a Reactive Streams {@link org.reactivestreams.Publisher}, typically a
- * Reactor {@link reactor.core.publisher.Flux}, to a Stream Source
- * {@link io.spring.streamsource.Source}, so that a blocking consumer can pull the items
- * of a reactive stream with backpressure.
+ * Temporary adapter from a Reactive Streams {@link org.reactivestreams.Publisher} to a
+ * Stream Source {@link io.spring.streamsource.Source}, inspired by the
+ * {@link java.util.concurrent.Flow.Publisher} adapters of the stream-source project and
+ * adapted for Reactor in order to support context propagation. Intended to be replaced by
+ * such a capability supported at
+ * <a href="https://github.com/reactor/reactor-addons/">Reactor Addons</a> level.
  *
  * @see org.springframework.ai.streamsource.SourceAdapter
  */

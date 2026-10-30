@@ -18,21 +18,17 @@ package org.springframework.ai.streamsource;
 
 import io.spring.streamsource.BlockingQueueExchange;
 import io.spring.streamsource.Source;
+import io.spring.streamsource.flow.FlowSourceAdapter;
 import org.reactivestreams.Publisher;
+import reactor.adapter.JdkFlowAdapter;
 import reactor.core.publisher.Flux;
 
 /**
- * Adapter from a Reactive Streams {@link Publisher} to a {@link Source} pulled by a
- * blocking consumer.
- * <p>
- * The returned Source subscribes on the first receive, and requests as many items as its
- * buffer can hold, then one more each time the consumer takes one out, so the publisher
- * never pushes items nobody asked for. Closing the Source cancels the subscription.
- * <p>
- * Reactor context propagation applies when {@code io.micrometer:context-propagation} is
- * on the classpath: the ThreadLocals of the consumer thread, at the time of the first
- * receive, are captured into the {@link reactor.util.context.Context} of the subscription
- * with {@link Flux#contextCapture()}.
+ * Temporary adapter from a Reactive Streams {@link Publisher} to a {@link Source},
+ * delegating to the {@link java.util.concurrent.Flow.Publisher} adapter of the Stream
+ * Source project ({@link FlowSourceAdapter}) with Reactor context propagation support.
+ * Intended to be replaced by such a capability supported at
+ * <a href="https://github.com/reactor/reactor-addons/">Reactor Addons</a> level.
  *
  * @author Sebastien Deleuze
  */
@@ -63,7 +59,8 @@ public final class SourceAdapter {
 	public static <T> Source<T> toSource(Publisher<T> publisher, int capacity) {
 		// Subscribed on the first receive, so this captures the consumer thread's
 		// ThreadLocals
-		return new PublisherSource<>(Flux.from(publisher).contextCapture(), capacity);
+		return FlowSourceAdapter
+			.toSource(JdkFlowAdapter.publisherToFlowPublisher(Flux.from(publisher).contextCapture()), capacity);
 	}
 
 }
