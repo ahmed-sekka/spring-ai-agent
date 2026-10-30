@@ -21,6 +21,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.ai.agent.Agent;
+import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
@@ -72,11 +73,11 @@ class ConversationMemoryTests {
 					SlidingWindowCompactionStrategy.builder().maxEvents(2).build()))
 			.build();
 
-		agent.output("I am planning a trip to Paris in October.", "trip-1");
+		agent.output("I am planning a trip to Paris in October.", RunIdentification.forSession("trip-1"));
 		assertThat(this.sessions.findById("trip-1").userId()).isEqualTo("alice");
 
 		// Same session, a new run: the conversation continues
-		assertThat(agent.output("Which city and month did I mention?", "trip-1"))
+		assertThat(agent.output("Which city and month did I mention?", RunIdentification.forSession("trip-1")))
 			.isEqualTo("You mentioned Paris, in October");
 		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly(
 				"I am planning a trip to Paris in October.", "Paris is lovely in October",
@@ -86,7 +87,7 @@ class ConversationMemoryTests {
 			.containsExactly("Which city and month did I mention?", "You mentioned Paris, in October");
 
 		// A new session starts empty
-		agent.output("Which city did I mention?", "trip-2");
+		agent.output("Which city did I mention?", RunIdentification.forSession("trip-2"));
 		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly("Which city did I mention?");
 	}
 
@@ -98,8 +99,9 @@ class ConversationMemoryTests {
 			.enable(new SessionFeature(this.sessions, "alice"))
 			.build();
 
-		agent.output("My name is Alice. Remember it.", "chat-1");
-		assertThat(agent.output("What is my name?", "chat-1")).isEqualTo("Your name is Alice");
+		agent.output("My name is Alice. Remember it.", RunIdentification.forSession("chat-1"));
+		assertThat(agent.output("What is my name?", RunIdentification.forSession("chat-1")))
+			.isEqualTo("Your name is Alice");
 
 		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly("My name is Alice. Remember it.",
 				"Nice to meet you, Alice", "What is my name?");

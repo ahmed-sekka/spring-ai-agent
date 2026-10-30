@@ -16,8 +16,6 @@
 
 package org.springframework.ai.agent;
 
-import java.util.UUID;
-
 import org.jspecify.annotations.Nullable;
 
 import org.springframework.core.ParameterizedTypeReference;
@@ -52,10 +50,12 @@ import org.springframework.core.retry.RetryTemplate;
  * {@link #resumeResult(Object, RunIdentification, Object)} or
  * {@link AgentRun#resume(Object)}.</li>
  * </ul>
- * Overloads without a {@code sessionId} or {@code runId} generate a random one, so they
- * do not continue a previous conversation: the generated identification is available from
+ * Overloads without a {@link RunIdentification} generate a
+ * {@link RunIdentification#random() random} one, so they do not continue a previous
+ * conversation: the generated identification is available from
  * {@link RunException#getRunId()}, {@link AgentRunResult#runId()} and
- * {@link AgentRun#getRunId()}.
+ * {@link AgentRun#getRunId()}. To continue a conversation with a new run, use
+ * {@link RunIdentification#forSession(String)}.
  * <p>
  * A single agent instance can be invoked both sequentially and concurrently, as long as
  * concurrent invocations use different {@code sessionId}s. It can also be invoked nested
@@ -104,18 +104,7 @@ public interface Agent<I, O> {
 	 * @see #result(Object, RunIdentification)
 	 */
 	default O output(I input) {
-		String sessionId = UUID.randomUUID().toString();
-		return output(input, sessionId);
-	}
-
-	/**
-	 * Invoke the agent in the given session, with a new {@code runId}, and wait for its
-	 * output.
-	 * @see #result(Object, RunIdentification)
-	 */
-	default O output(I input, String sessionId) {
-		String runId = UUID.randomUUID().toString();
-		return output(input, new RunIdentification(sessionId, runId));
+		return output(input, RunIdentification.random());
 	}
 
 	/**
@@ -133,17 +122,7 @@ public interface Agent<I, O> {
 	 * Variant of {@link #result(Object, RunIdentification)} in a new session.
 	 */
 	default AgentRunResult<O> result(I input) {
-		String sessionId = UUID.randomUUID().toString();
-		return result(input, sessionId);
-	}
-
-	/**
-	 * Variant of {@link #result(Object, RunIdentification)} in the given session, with a
-	 * new {@code runId}.
-	 */
-	default AgentRunResult<O> result(I input, String sessionId) {
-		String runId = UUID.randomUUID().toString();
-		return result(input, new RunIdentification(sessionId, runId));
+		return result(input, RunIdentification.random());
 	}
 
 	/**
@@ -163,17 +142,7 @@ public interface Agent<I, O> {
 	 * asking the model to stream its responses.
 	 */
 	default AgentRun<I, O> run(I input) {
-		String sessionId = UUID.randomUUID().toString();
-		return run(input, sessionId);
-	}
-
-	/**
-	 * Variant of {@link #run(Object, RunIdentification, boolean)} in the given session,
-	 * with a new {@code runId}, asking the model to stream its responses.
-	 */
-	default AgentRun<I, O> run(I input, String sessionId) {
-		String runId = UUID.randomUUID().toString();
-		return run(input, new RunIdentification(sessionId, runId));
+		return run(input, RunIdentification.random());
 	}
 
 	/**

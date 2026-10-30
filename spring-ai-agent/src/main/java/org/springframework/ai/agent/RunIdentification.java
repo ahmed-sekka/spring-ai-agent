@@ -25,7 +25,7 @@ import java.util.UUID;
  * @author Sebastien Deleuze
  * @author Christian Tzolov
  * @param sessionId correlates the successive runs of a conversation, across
- * {@link Agent#output(Object, String) invocations}
+ * {@link Agent#output(Object, RunIdentification) invocations}
  * @param runId correlates the attempts of a single run, interrupted by a failure or a
  * human-in-the-loop pause, until it completes
  */
@@ -37,4 +37,13 @@ public record RunIdentification(String sessionId, String runId) {
 	public static RunIdentification random() {
 		return new RunIdentification(UUID.randomUUID().toString(), UUID.randomUUID().toString());
 	}
+
+	/**
+	 * Create an identification with the given {@code sessionId} and a random
+	 * {@code runId}, to start a new run in an existing conversation.
+	 */
+	public static RunIdentification forSession(String sessionId) {
+		return new RunIdentification(sessionId, UUID.randomUUID().toString());
+	}
+
 }

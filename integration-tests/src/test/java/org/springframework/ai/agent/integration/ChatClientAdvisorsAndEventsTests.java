@@ -29,6 +29,7 @@ import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.Feature;
 import org.springframework.ai.agent.RunHook;
+import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
@@ -83,7 +84,7 @@ class ChatClientAdvisorsAndEventsTests {
 			.enable(tracing(traces))
 			.build();
 
-		assertThat(agent.output("I am Alice, is it raining in Paris?", "chat-1"))
+		assertThat(agent.output("I am Alice, is it raining in Paris?", RunIdentification.forSession("chat-1")))
 			.isEqualTo("Yes Alice, take an umbrella");
 		assertThat(advised).containsExactly("path= tenant=globex trace=trace-1 messages=1",
 				"path= tenant=globex trace=trace-1 messages=3");

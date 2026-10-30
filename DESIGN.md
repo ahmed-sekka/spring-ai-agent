@@ -19,7 +19,7 @@
 `Agent<I, O>` is the entry point of the framework:
 
 ```java
-O output(I input);                                              // blocking, also with a session id or a RunIdentification
+O output(I input);                                              // blocking, also with a RunIdentification
 AgentRunResult<O> result(I input);                              // blocking, with the messages and usage of the run
 AgentRun<I, O> run(I input);                                    // streamed, see Streaming
 <R> O resumeOutput(I input, RunIdentification runId, R value);  // resume an interrupted run, also resumeResult(..)

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentRunResult;
 import org.springframework.ai.agent.ExecutionContextPropagation;
+import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
@@ -83,7 +84,8 @@ class SessionFeatureTests {
 			.build();
 
 		// The parent only sees its own messages at the end
-		assertThat(parent.output("Paris, one week in October, hiking on the weekend.", "plan-1"))
+		assertThat(parent.output("Paris, one week in October, hiking on the weekend.",
+				RunIdentification.forSession("plan-1")))
 			.isEqualTo("Trip brief: Paris, one week in October, hiking on the weekend.");
 		// The packer saw the brief, the stranger did not
 		assertThat(texts(packerModel.lastPrompt().getInstructions())).containsExactly(
@@ -102,9 +104,9 @@ class SessionFeatureTests {
 		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
 			.enable(new SessionFeature(this.sessions, "alice"))
 			.build();
-		agent.output("I am going to Paris", "trip-1");
+		agent.output("I am going to Paris", RunIdentification.forSession("trip-1"));
 
-		AgentRunResult<String> result = agent.result("What should I pack?", "trip-1");
+		AgentRunResult<String> result = agent.result("What should I pack?", RunIdentification.forSession("trip-1"));
 
 		assertThat(texts(result.messages())).containsExactly("I am going to Paris", "Paris is lovely",
 				"What should I pack?", "Pack an umbrella");

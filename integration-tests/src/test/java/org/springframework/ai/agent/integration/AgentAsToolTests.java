@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AttributeKey;
+import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
@@ -101,7 +102,7 @@ class AgentAsToolTests {
 			})
 			.build();
 
-		assertThat(parent.output("Please translate 'hello' to French", "alice"))
+		assertThat(parent.output("Please translate 'hello' to French", RunIdentification.forSession("alice")))
 			.isEqualTo("'hello' in French is 'bonjour'");
 
 		// The model sees the tool, described by the agent description and its input type
