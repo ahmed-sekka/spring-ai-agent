@@ -149,8 +149,12 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 		return this.features.build();
 	}
 
+	/**
+	 * Return this builder cast to the concrete builder type, to enable method chaining in
+	 * subclasses.
+	 */
 	@SuppressWarnings("unchecked")
-	private B self() {
+	protected B self() {
 		return (B) this;
 	}
 
