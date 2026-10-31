@@ -33,39 +33,22 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.util.Assert;
 
 /**
- * How the nested {@link ExecutionContext} of a sub agent is derived from its parent
- * context: how its own {@link Conversation} is derived, and which
- * {@link ExecutionContext#getAttribute(AttributeKey) attributes} it overrides.
+ * Immutable policy for deriving a nested agent's conversation and attribute overrides.
+ *
  * <p>
- * Whatever the choice, the run identification is shared and the {@link ExecutionPipeline
- * pipeline} of the parent context still applies, so outer features see inner model calls,
- * tool calls and node events, and each context has its own
- * {@link ExecutionContext#getStorage() storage}. A sub agent always has a conversation of
- * its own: a part of the same agent sharing its conversation is a subgraph, see
- * {@link org.springframework.ai.agent.graph.builtins.AgentNodes#subgraph}.
+ * Choose {@link #DELEGATED}, {@link #FORKED}, or {@link #ISOLATED}, or use
+ * {@link #builder()} for custom messages and attributes. The run identification and
+ * pipeline are inherited regardless of the policy.
+ *
  * <p>
- * Applying a context propagation never modifies the parent context: overridden attributes
- * are set on the nested context only, and the parent conversation is left untouched while
- * the sub agent runs. Only with {@link #DELEGATED}, the default, is the parent
- * conversation updated, when the sub agent {@link #complete completes}. Inherited
- * attribute values are the same instances. Overriding attributes lets the outer agent
- * decide, where it nests an agent, what that agent gets from the run, like a lower limit:
- * the attributes configured on the builder of the sub agent are only defaults, skipped
- * when overridden, and set after the overridden ones, so that they can derive their value
- * from them.
+ * Propagation leaves the parent unchanged until {@link #complete(ExecutionContext)
+ * completion}. Inherited attribute values are shared instances. Propagation is applied
+ * again on resume, before restoring the saved conversation.
+ *
  * <p>
- * The context propagation is applied again when a nested run is resumed, before the saved
- * conversation of the nested context, if any, is restored.
- * <p>
- * Instances are immutable: use one of the predefined ones, or create a custom one with
- * {@link #builder()} or {@link #mutate()}, typically used with
- * {@code AgentNodes.agent(name, agent, propagation)} to run an agent nested in a graph:
- * <pre class="code">
- * ExecutionContextPropagation propagation = ExecutionContextPropagation.builder()
- *     .messages(parent -&gt; List.of(new SystemMessage("Notes: " + summary(parent))))
- *     .attributeValue(GraphWalker.MAX_ITERATIONS, 5)
- *     .build();
- * </pre>
+ * For a subgraph sharing its agent's conversation, see
+ * {@link org.springframework.ai.agent.graph.builtins.AgentNodes#subgraph(String, org.springframework.ai.graph.Graph)
+ * AgentNodes.subgraph}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -74,27 +57,24 @@ import org.springframework.util.Assert;
 public final class ExecutionContextPropagation {
 
 	/**
-	 * The default: the nested context starts from a copy of the parent messages, and only
-	 * its exchange is appended to the parent conversation when the nested run completes
-	 * successfully. The exchange is made of its request (the messages it added before the
-	 * first {@link AssistantMessage}, system messages excluded) followed by its final
-	 * answer (the last {@link AssistantMessage} without tool calls it added), if any.
+	 * Default propagation: copy the parent messages and append the nested agent's request
+	 * and final answer to the parent on successful completion.
 	 * <p>
-	 * The tool exchanges of the sub agent thus do not reach the next agents, while the
-	 * parent conversation keeps alternating requests and answers.
+	 * The request comprises messages added before the first {@link AssistantMessage},
+	 * excluding system messages. The answer is the last added assistant message without
+	 * tool calls. Intermediate tool exchanges remain private.
 	 */
 	public static final ExecutionContextPropagation DELEGATED = new ExecutionContextPropagation(
 			parent -> parent.getConversation().fork(), ExecutionContextPropagation::appendExchange, Map.of());
 
 	/**
-	 * The nested context starts from a copy of the parent messages, but its own messages
-	 * stay inside the nested context.
+	 * Copy the parent messages and keep subsequent messages private.
 	 */
 	public static final ExecutionContextPropagation FORKED = new ExecutionContextPropagation(
 			parent -> parent.getConversation().fork(), null, Map.of());
 
 	/**
-	 * The nested context starts from an empty conversation (black box integration).
+	 * Start with an empty conversation and keep all messages private.
 	 */
 	public static final ExecutionContextPropagation ISOLATED = new ExecutionContextPropagation(
 			parent -> parent.getConversation().isolated(), null, Map.of());
@@ -122,10 +102,8 @@ public final class ExecutionContextPropagation {
 	}
 
 	/**
-	 * Create a builder initialized with the conversation derivation and the attribute
-	 * overrides of this context propagation, typically to override attributes on top of
-	 * one of the predefined ones:
-	 * {@code ExecutionContextPropagation.ISOLATED.mutate().attributeValue(TENANT, sandbox).build()}.
+	 * Create a builder initialized with this policy's conversation and attribute
+	 * settings.
 	 */
 	public Builder mutate() {
 		return new Builder(this);

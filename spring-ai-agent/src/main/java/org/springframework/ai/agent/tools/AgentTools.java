@@ -30,14 +30,13 @@ import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
 import org.springframework.util.Assert;
 
 /**
- * Adapters exposing {@link Agent agents} as tools, so that the model of a parent agent
- * decides when to delegate to them (agent-as-tool composition), unlike
- * {@link org.springframework.ai.agent.graph.builtins.AgentNodes#agent(String, Agent, ExecutionContextPropagation)
- * AgentNodes.agent(..)}, where the graph decides.
+ * Adapters for exposing agents as model-callable tools.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see org.springframework.ai.agent.graph.builtins.AgentNodes#agent(String, Agent,
+ * ExecutionContextPropagation)
  */
 public final class AgentTools {
 
@@ -45,27 +44,18 @@ public final class AgentTools {
 	}
 
 	/**
-	 * Expose {@code agent} as a {@link ToolCallback}, to register on another agent like
-	 * any other tool.
-	 * <ul>
-	 * <li>The tool takes its name and description from the {@link Agent#getName() name}
-	 * and {@link Agent#getDescription() description} of the agent, and its input schema
-	 * is generated from {@code inputType}, records being recommended.</li>
-	 * <li>A call deserializes the JSON arguments to {@code I}, runs the agent and returns
-	 * its output serialized as JSON.</li>
-	 * <li>When the tool context holds an {@link ExecutionContext} (see
-	 * {@link ExecutionContext#from(java.util.Map)}), as with the tools of a
-	 * {@link org.springframework.ai.agent.ModelExecutionContext} or of a
-	 * {@link org.springframework.ai.agent.chatclient.ChatClientAgent}, the agent
-	 * {@link Agent#nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)
-	 * runs nested} in it, named after the tool, with an
-	 * {@link ExecutionContextPropagation#ISOLATED isolated} conversation: it only knows
-	 * what the model passes as arguments, the features of the calling agent observe it,
-	 * and it inherits its attributes. Otherwise, the agent runs as a top-level agent, in
-	 * a separate run of its own, with its {@link org.springframework.ai.agent.RunHook run
-	 * hooks} and events.</li>
-	 * </ul>
+	 * Adapt the agent to a tool using its name and description.
+	 * <p>
+	 * The input schema is derived from {@code inputType}. Arguments are deserialized to
+	 * the agent input type, and the output is serialized as JSON.
+	 * <p>
+	 * If the tool context contains an {@link ExecutionContext}, invoke the agent with
+	 * {@link ExecutionContextPropagation#ISOLATED isolated} propagation under the tool
+	 * name. Otherwise, start a separate top-level run.
 	 * @throws IllegalArgumentException if the agent has no name or description
+	 * @see ExecutionContext#from(java.util.Map)
+	 * @see Agent#nestedResult(Object, ExecutionContext, String,
+	 * ExecutionContextPropagation)
 	 */
 	public static <I, O> ToolCallback asToolCallback(Agent<I, O> agent, Class<I> inputType) {
 		return new AgentToolCallback<>(agent, inputType);

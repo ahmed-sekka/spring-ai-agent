@@ -33,26 +33,17 @@ import org.springframework.ai.agent.RunEvent.RunFailedEvent;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 
 /**
- * Publishes the {@link AgentEvent events} of a run, or of the invocation of a nested
- * agent, to its {@link AgentListener listeners}, and to the consumer of the stream of the
- * run, if {@link AgentRun streamed}.
+ * Dispatcher for the listeners and optional event stream of an invocation.
+ *
  * <p>
- * Each listener is notified on its own thread, sequentially, in order, and isolated from
- * the others and from the run: a failing listener is logged and stays connected. The
- * producer only queues each event for them, in a queue of {@value #DEFAULT_CAPACITY}
- * events, and the listeners proceed in lock-step, each event being given to all of them
- * before the next one: a slow listener holds up the next event for all of them, and
- * eventually applies backpressure to the run, but never runs on its thread. The stream
- * receives each event once it is queued for the listeners, and the last event of a run
- * once the listeners are done with the whole run, so that the consumer can close the run
- * as soon as it receives it.
- * <p>
- * {@link #cancel() Cancelling} the publisher discards the events queued for the listeners
- * and interrupts the listeners blocked in a callback.
+ * Queue events with bounded backpressure and delay terminal stream events until listeners
+ * have finished. {@link #cancel()} discards queued events and interrupts active
+ * callbacks.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see AgentListener
  */
 final class RunPublisher {
 

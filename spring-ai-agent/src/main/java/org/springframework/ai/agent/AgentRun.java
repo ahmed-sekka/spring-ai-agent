@@ -35,42 +35,32 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.util.Assert;
 
 /**
- * One {@link Agent#run(Object) run} of an agent with input {@code I}, exposing its
- * {@link AgentEvent events} as a stream, and its output of type {@code O}.
+ * Handle for an agent invocation, exposing an event stream and a final result.
+ *
  * <p>
- * {@link #events()}, {@link #messages()}, {@link #output()} and {@link #result()} are
- * alternative views of the same stream: the first call claims the run, even before any
- * item is read, and any other call then fails, since there is no replay nor independent
- * subscription. Each {@code agent.run(..)} starts a new run.
+ * {@link #events()}, {@link #messages()}, {@link #output()}, and {@link #result()} are
+ * mutually exclusive views: the first call claims the run, and subsequent calls fail with
+ * {@link IllegalStateException}. Events are not replayed.
+ *
  * <p>
- * The agent runs on a producer thread owned by the run (a virtual thread on Java 21+),
- * which publishes its events into a bounded queue: once the queue is full, the agent
- * pauses until the consumer reads. The views are pull operators on the consumer thread,
- * adding no thread nor queue. {@link #close() Closing} the run before its end cancels the
- * agent by interrupting its thread, waits for it to finish, and discards the unread
- * events, so a run should be consumed in a try-with-resources block: <pre>{@code
- * try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
- *     Source<AgentEvent> events = run.events();
- *     while (events.receiveNext()) {
- *         if (events.next() instanceof ModelFrameEvent event && event.frame() instanceof TextDelta delta) {
- *             System.out.print(delta.text());
- *         }
+ * The agent runs on a producer thread and pauses when the consumer falls behind. Use
+ * try-with-resources when consuming a stream to ensure that the run is {@link #close()
+ * closed}: <pre class="code">
+ * try (AgentRun&lt;String, String&gt; run = agent.run("Weather in Paris?")) {
+ *     Source&lt;Message&gt; messages = run.messages();
+ *     while (messages.receiveNext()) {
+ *         handle(messages.next());
  *     }
  * }
- * }</pre>
- * <p>
- * A failure of the agent, like a {@link RunException}, is thrown as is by the stream once
- * the events published before it are read. An {@link InteractionRequiredException} is not
- * a failure of the stream though: the run ends normally with a
- * {@link RunInterruptedEvent}, and can be {@link #resume(Object) resumed} as a new run.
- * The views without such event, {@link #messages()}, {@link #output()} and
- * {@link #result()}, throw the original exception instead.
+ * </pre>
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
  * @param <I> the agent input type
  * @param <O> the agent output type
+ * @see Agent#run(Object, RunIdentification, boolean)
+ * @see RunEvent.RunCompletedEvent#result()
  */
 public final class AgentRun<I, O> implements AutoCloseable {
 
@@ -100,16 +90,11 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * Start a run whose producer thread executes {@code body}, typically the same code as
-	 * the blocking {@link Agent#result(Object, RunIdentification) invocation} of the
-	 * agent.
+	 * Start a run that executes the given body on a producer thread.
 	 * <p>
-	 * {@code body} is given the pipeline bound to the run, to set on its root context, so
-	 * that the events it publishes, including the terminal {@link RunCompletedEvent} or
-	 * {@link RunInterruptedEvent}, reach the stream. The stream completes normally when
-	 * {@code body} returns or throws an {@link InteractionRequiredException}, and
-	 * exceptionally on any other failure. The listeners of the pipeline are notified of
-	 * each event off the thread of the agent, and are done once the stream completes.
+	 * The body must use the supplied pipeline to publish events, including the terminal
+	 * run event. The stream completes normally on return or
+	 * {@link InteractionRequiredException}, and exceptionally on other failures.
 	 * @param resumer starts the new run that {@link #resume(Object) resumes} this one,
 	 * given the value to resume with
 	 * @param runId the run identification
@@ -119,6 +104,8 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	 * @param pipeline the pipeline of the agent
 	 * @param body the execution of the agent, publishing its events with the given
 	 * pipeline bound to the run
+	 * @see Body
+	 * @see AgentListener
 	 */
 	public static <I, O> AgentRun<I, O> start(Function<Object, AgentRun<I, O>> resumer, RunIdentification runId,
 			I input, boolean streaming, ExecutionPipeline pipeline, Body<O> body) {
@@ -184,63 +171,56 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * The identification of this run.
+	 * Return the identification of this run.
 	 */
 	public RunIdentification getRunId() {
 		return this.runId;
 	}
 
 	/**
-	 * The input this run was started with.
+	 * Return the input this run was started with.
 	 */
 	public I getInput() {
 		return this.input;
 	}
 
 	/**
-	 * Whether the model was asked to stream its responses, see
-	 * {@link Agent#run(Object, RunIdentification, boolean)}.
+	 * Return whether model response streaming was requested.
+	 * @see Agent#run(Object, RunIdentification, boolean)
 	 */
 	public boolean isStreaming() {
 		return this.streaming;
 	}
 
 	/**
-	 * The event stream, ending when the agent completes, is interrupted or fails, or when
-	 * the run is closed. Claims the run.
+	 * Return the event stream and claim the run.
 	 * <p>
-	 * When the agent completes, the last event is a {@link RunCompletedEvent}, and when
-	 * it is interrupted, a {@link RunInterruptedEvent}, the stream ending normally in
-	 * both cases. When it fails, the last event is a {@link RunEvent.RunFailedEvent},
-	 * then the stream throws the failure.
+	 * {@link RunCompletedEvent} and {@link RunInterruptedEvent} end the stream normally.
+	 * A {@link RunEvent.RunFailedEvent} is followed by the original failure, after
+	 * preceding events have been consumed.
+	 * @see #resume(Object)
 	 */
 	public Source<AgentEvent> events() {
 		return claim("events");
 	}
 
 	/**
-	 * The whole messages appended to the conversation by the model calls and the tool
-	 * rounds, one per {@link MessageEvent}. Claims the run.
+	 * Return the complete messages published as {@link MessageEvent}s and claim the run.
 	 * <p>
-	 * When the agent is interrupted, the stream throws an
-	 * {@link InteractionRequiredException} once the messages published before are read.
+	 * Failures and {@link InteractionRequiredException interruptions} are thrown after
+	 * preceding messages have been consumed.
+	 * @see #events()
 	 */
 	public Source<Message> messages() {
 		return new MessageSource(claim("messages"), this::outcomeFailure);
 	}
 
 	/**
-	 * Claim the run, wait for its end and return its output. Closes the run, whether it
-	 * succeeds or fails.
+	 * Wait for completion and return the agent output.
 	 * <p>
-	 * The output and the exceptions are the ones of the agent, not rebuilt from the
-	 * events: a failure is the {@link RunException} instance of the
-	 * {@link RunEvent.RunFailedEvent}, and an interruption the original
-	 * {@link InteractionRequiredException} instance, with its payload.
-	 * @throws RunException if the agent failed
-	 * @throws InteractionRequiredException if the agent requires a human interaction
-	 * @throws IllegalStateException if the run is already claimed, or if the stream ends
-	 * without a result
+	 * Shortcut for {@code result().output()}, with the same consumption and failure
+	 * semantics.
+	 * @throws InterruptedException if interrupted while waiting
 	 * @see #result()
 	 */
 	public O output() throws InterruptedException {
@@ -248,15 +228,15 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * Claim the run, wait for its end and return its {@link AgentRunResult result}: its
-	 * output, along with the conversation and the usage of the run. Closes the run,
-	 * whether it succeeds or fails.
+	 * Claim the run, wait for completion, and return the agent result.
 	 * <p>
-	 * Like {@link #output()}, the output and the exceptions are the ones of the agent.
+	 * Close the run on success or failure. The result and exceptions are those of the
+	 * agent invocation, including the original interruption payload.
+	 * @throws InterruptedException if interrupted while waiting
 	 * @throws RunException if the agent failed
 	 * @throws InteractionRequiredException if the agent requires a human interaction
-	 * @throws IllegalStateException if the run is already claimed, or if the stream ends
-	 * without a result
+	 * @throws IllegalStateException if the run is already claimed or ends without a
+	 * result
 	 */
 	public AgentRunResult<O> result() throws InterruptedException {
 		return awaitResult("result");
@@ -321,7 +301,9 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * End the run, cancelling the agent if it is still running.
+	 * Close the run, interrupting the agent if it is still running.
+	 * <p>
+	 * Wait for the producer to finish and discard unread events.
 	 */
 	@Override
 	public void close() {
@@ -338,8 +320,7 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * The execution of an agent in a {@link #start started} run, typically the same code
-	 * as its blocking {@link Agent#result(Object, RunIdentification) invocation}.
+	 * Callback for executing an agent in a {@link #start started} run.
 	 *
 	 * @param <O> the agent output type
 	 */

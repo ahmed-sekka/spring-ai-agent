@@ -21,33 +21,23 @@ import java.util.function.Consumer;
 import org.springframework.util.Assert;
 
 /**
- * A listener observing the {@link AgentEvent events} of type {@code E} published by a
- * run, typically for logging, tracing, metrics, user interfaces or evaluation, installed
- * by a {@link Feature} with
- * {@link ExecutionPipeline.Builder#installListener(AgentListener)}. An
- * {@code AgentListener<AgentEvent>} receives every event, custom ones included.
+ * Asynchronous observer of agent events of type {@code E}.
+ *
  * <p>
- * Each concern provides a listener interface extending this one, like {@link RunListener}
- * or {@link org.springframework.ai.agent.conversation.ConversationListener
- * ConversationListener}, which routes the events of its concern to dedicated methods.
- * {@link #of(Class, Consumer)} creates a listener from a lambda.
+ * Use {@link #of(Class, Consumer)} for a lambda, or a specialized interface such as
+ * {@link RunListener}. A listener for {@link AgentEvent} receives all events, including
+ * custom types.
+ *
  * <p>
- * Listeners are always notified asynchronously, off the thread of the agent:
- * <ul>
- * <li>each listener is notified on its own thread, sequentially, in the order the events
- * are published, and only gets the event, never the {@link ExecutionContext};</li>
- * <li>each event is given to all listeners before the next one, so a slow listener delays
- * the others and, once the buffer of pending events is full, slows down the run;</li>
- * <li>all listeners are done with the run before the run returns, or before the consumer
- * of its stream receives its terminal event, unless the run is cancelled, which discards
- * the pending events and interrupts the listeners;</li>
- * <li>an exception thrown by {@link #onEvent} is logged, with the
- * {@link Object#toString() description} of the listener, which stays connected: a
- * listener never fails the run.</li>
- * </ul>
+ * Each listener receives events in publication order, off the agent thread. Callbacks for
+ * different events need not use the same thread. Delivery advances after all listeners
+ * process an event, so a slow listener can delay the run. Listeners finish before a
+ * blocking invocation returns or a streamed invocation delivers its terminal event.
+ * Cancellation discards pending events and interrupts listeners.
+ *
  * <p>
- * To participate in the run, like setting an attribute or failing it, use an
- * {@link AgentHook} or an {@link AgentInterceptor} instead.
+ * Listener exceptions are logged without failing the run or disconnecting the listener.
+ * Use an {@link AgentHook} or {@link AgentInterceptor} to affect execution.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -57,9 +47,9 @@ import org.springframework.util.Assert;
 public interface AgentListener<E extends AgentEvent> {
 
 	/**
-	 * The type of the events to receive, used to select the events given to
-	 * {@link #onEvent}, since the type argument is not available at runtime for lambdas
-	 * and generic classes. Must always return the same type.
+	 * Return the event type accepted by this listener.
+	 * <p>
+	 * The returned type must remain constant.
 	 */
 	Class<E> eventType();
 

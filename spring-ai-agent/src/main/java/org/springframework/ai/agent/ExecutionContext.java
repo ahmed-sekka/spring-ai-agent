@@ -34,47 +34,25 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
 /**
- * An {@link ExecutionContext} is a data structure threaded along the whole execution of
- * an {@link Agent#result(Object) agent run}, agnostic of how the agent is implemented.
+ * Context for an agent invocation, providing its conversation, storage, attributes, model
+ * usage, and {@link ExecutionPipeline execution pipeline}.
+ *
  * <p>
- * This class provides the following capabilities:
- * <ul>
- * <li>access to the run unique {@link #getRunId() identifier},</li>
- * <li>a {@link Conversation} that accumulates the messages exchanged with model(s),</li>
- * <li>an all-purpose {@link #getStorage() storage} for the data produced by the run,
- * which can survive agent crashes and restarts,</li>
- * <li>typed {@link #getAttribute(AttributeKey) attributes}, run-scoped objects given to
- * the run from outside, like a tenant or services, see {@link AttributeKey} for when to
- * use them rather than the storage,</li>
- * <li>the {@link #getPipeline() pipeline} of the run, made of the hooks, listeners and
- * interceptors installed by its features, to which {@link AgentEvent events} are
- * {@link ExecutionPipeline#publish(AgentEvent) published},</li>
- * <li>the {@link #getUsage() usage} of the model calls,</li>
- * <li>a {@link #getPath() path} identifying where in a hierarchy of sub agents (and
- * graphs) the execution currently is,</li>
- * <li>a pending {@link ResumeState resume state}, handed over from parent to nested
- * context.</li>
- * </ul>
+ * Contexts form a tree within a run. A {@link #nested nested context} belongs to a
+ * separate agent and uses an {@link ExecutionContextPropagation} to derive its
+ * conversation and attributes. A {@link #child(String) child context} represents part of
+ * the same agent, such as a subgraph.
+ *
  * <p>
- * Contexts form a tree: each agent run creates its own context, either a root one, or a
- * {@link #nested(ExecutionContext, ExecutionPipeline, String, ExecutionContextPropagation)
- * nested} one when the agent
- * {@link Agent#nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)
- * runs} inside another agent, as a sub agent. A nested context shares the run
- * identification of its parent context, has a pipeline inheriting from the parent one,
- * inherits its attributes, and derives its own conversation and attribute overrides from
- * the parent context according to an {@link ExecutionContextPropagation}. A part of the
- * same agent, like a subgraph, runs on a {@link #child(String) child} context instead,
- * which shares the conversation and the pipeline of its parent. Only the former is
- * {@link #isNested() nested}.
- * <p>
- * A context is not meant to be updated concurrently: it belongs to a single run, which
- * executes sequentially, possibly across threads. Parallel work should run on contexts of
- * its own, merged back explicitly.
+ * Contexts support sequential execution across threads, but not concurrent updates.
+ * Parallel work requires separate contexts and explicit merging.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
+ * @see AttributeKey
+ * @see ResumeState
+ * @see ModelExecutionContext
  */
 public class ExecutionContext {
 
@@ -251,8 +229,7 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Whether the model is asked to stream its responses, the same for all the contexts
-	 * of a run.
+	 * Return whether model response streaming is requested for this run.
 	 */
 	public boolean isStreaming() {
 		return this.streaming;
@@ -296,15 +273,11 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Return the storage of this context, holding the data produced by the run, like an
-	 * intermediate result or a count of what it has done so far, serialized with the
-	 * checkpoints of the run and restored when it resumes.
+	 * Return the checkpointed storage for mutable execution state.
 	 * <p>
-	 * Unlike attributes, the storage is not inherited: nested and child contexts each
-	 * have their own. The data of the whole run is kept in the storage of the
-	 * {@link #getRoot() root context}, and the one of a sub agent in the storage of its
-	 * nested context, like the count of node executions of
-	 * {@link org.springframework.ai.agent.graph.GraphWalker#countIteration(ExecutionContext)}.
+	 * Each root, nested, or child context has its own storage. Use {@link #getRoot()} for
+	 * state shared by the whole run.
+	 * @see AttributeKey
 	 */
 	public SerializableStorage getStorage() {
 		return this.storage;
@@ -331,11 +304,10 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Whether this context is the context of a sub agent, created with
-	 * {@link #nested(ExecutionContext, ExecutionPipeline, String, ExecutionContextPropagation)},
-	 * as opposed to a root context or a {@link #child(String) child} context, like the
-	 * one of a subgraph. Typically used by an {@link AgentLifecycleHook} to only handle
-	 * sub agents.
+	 * Return whether this context belongs to a nested agent.
+	 * <p>
+	 * Root contexts and {@link #child(String) child contexts} return {@code false}.
+	 * @see AgentLifecycleHook
 	 */
 	public boolean isNested() {
 		// A child context shares the conversation of its parent, while every
@@ -371,14 +343,10 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Set an attribute on this context, visible to this context and its descendant
-	 * contexts, but not to its parent context. Typically used by features on
-	 * {@link RunHook#onRunStart}: attributes are not serialized, so they must be set
-	 * again when a run is resumed.
+	 * Set an attribute visible to this context and its descendants.
 	 * <p>
-	 * An attribute is immutable once set: it can not be set again on the same context,
-	 * only overridden on a nested context. A value changing during the run belongs to the
-	 * {@link #getStorage() storage}.
+	 * A value can only be set once on a given context. Nested contexts may override
+	 * inherited values. Attributes are not checkpointed and must be set again on resume.
 	 * @throws IllegalStateException if the attribute is already set on this context, by
 	 * the agent builder, a feature or the {@link ExecutionContextPropagation}
 	 */
@@ -388,17 +356,9 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Set the attributes returned by the given factories on this context, in order, each
-	 * factory being given this context so that it can derive its value from the
-	 * attributes already available, like the ones set on {@link RunHook#onRunStart} or
-	 * overridden by the {@link ExecutionContextPropagation}. Typically used by agents to
-	 * set the attributes configured on their builder, right after creating a nested
-	 * context, or after the run hooks for a root context.
+	 * Apply attribute factories in order, skipping propagation overrides.
 	 * <p>
-	 * Unlike {@link #setAttribute(AttributeKey, Object)}, these factories only provide
-	 * defaults: the factory of an attribute overridden by the
-	 * {@link ExecutionContextPropagation} of this context is skipped, so that the outer
-	 * agent decides what a sub agent gets from the run.
+	 * Each factory can read attributes already available on this context.
 	 * @throws IllegalStateException if a factory returns {@code null}, or if one of the
 	 * attributes is already set on this context otherwise, see
 	 * {@link #setAttribute(AttributeKey, Object)}
@@ -458,16 +418,11 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Consume the pending resume state if it is of the given type, typically the one
-	 * produced by the kind of agent running on this context, and restore this context
-	 * from it: its conversation and storage, and its {@link #getUsage() usage}, if the
-	 * state holds it. The child of the state, if any, becomes the pending resume state of
-	 * this context, for the step to resume to run a nested graph or agent resuming from
-	 * it in turn.
+	 * Consume a pending state of the given type and restore its conversation, storage,
+	 * and usage, if present.
 	 * <p>
-	 * Nested and child contexts take over the pending resume state of their parent when
-	 * created, whatever the kind of agent in between, so that a sub agent can resume
-	 * where it left off.
+	 * The state's child becomes the pending state, transferred to the next nested or
+	 * child context. This allows agents to resume at any nesting depth.
 	 * @return the consumed resume state, giving the {@link ResumeState#getName() step} to
 	 * resume, or {@code null} if there is no pending resume state of the given type
 	 */

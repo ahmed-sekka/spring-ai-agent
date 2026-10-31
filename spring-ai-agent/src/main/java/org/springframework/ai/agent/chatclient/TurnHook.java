@@ -23,13 +23,12 @@ import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunException;
 
 /**
- * An {@link AgentHook} invoked when a {@link ChatClientAgent} completes a round of its
- * tool loop, once the round is appended to the {@link ExecutionContext#getConversation()
- * conversation}, so that its turn can resume from there.
+ * Hook for checkpointing completed tool rounds of a {@link ChatClientAgent}.
+ *
  * <p>
- * Invoked at any nesting level, before the {@link TurnProgressedEvent} is published,
- * which does not happen if a turn hook fails. A turn hook cannot interrupt the run: an
- * {@link InteractionRequiredException} it throws is wrapped in a {@link RunException}.
+ * Invoked at any nesting level after the conversation is updated and before
+ * {@link TurnProgressedEvent} is published. Hook failures prevent publication;
+ * {@link InteractionRequiredException} is wrapped in {@link RunException}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard

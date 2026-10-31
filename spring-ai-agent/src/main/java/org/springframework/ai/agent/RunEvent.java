@@ -17,21 +17,17 @@
 package org.springframework.ai.agent;
 
 /**
- * The lifecycle events of an agent {@link Agent#run(Object) run}, dispatched to
- * {@link RunListener}s.
+ * Lifecycle event for a top-level agent run.
+ *
  * <p>
- * {@link RunStartedEvent}, {@link RunCompletedEvent}, {@link RunFailedEvent} and
- * {@link RunInterruptedEvent} are only published by the top-level agent of a run, which
- * ends with exactly one of the last three. {@link RunCompletedEvent} and
- * {@link RunInterruptedEvent} are the terminal events of the stream of a run, which then
- * completes normally, whereas a {@link RunFailedEvent} is followed by the failure of the
- * stream.
- * <p>
- * The boundaries of every agent are reported by {@link AgentLifecycleEvent}s.
+ * Nested agent boundaries are reported by {@link AgentLifecycleEvent}. See
+ * {@link AgentRun#events()} for terminal event and stream completion semantics.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see RunListener
+ * @see RunLifecycle
  */
 public sealed interface RunEvent extends AgentEvent {
 

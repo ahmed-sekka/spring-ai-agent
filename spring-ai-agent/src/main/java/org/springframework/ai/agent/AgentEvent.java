@@ -19,40 +19,26 @@ package org.springframework.ai.agent;
 import org.springframework.ai.agent.conversation.ConversationEvent;
 
 /**
- * An event published during an agent {@link Agent#run(Object) run} with
- * {@link ExecutionPipeline#publish(AgentEvent)}, queued in order for the
- * {@link AgentListener listeners} of the run, then sent to the consumer of the stream of
- * a {@link AgentRun streamed} run, see {@link AgentRun#events()}.
+ * Event published during an agent invocation.
+ *
  * <p>
- * Each event carries the {@link ExecutionContext#getPath() path} of the context it was
- * published from: empty for the top-level agent, and e.g. {@code research/} for an agent
- * nested in it, so that a single stream reports the activity of a whole hierarchy of sub
- * agents and subgraphs.
- * <p>
- * The events of each concern are grouped in a sealed interface with a matching listener
- * interface: {@link RunEvent} (top-level agent only) and {@link RunListener},
- * {@link AgentLifecycleEvent} (every agent) and {@link AgentLifecycleListener},
- * {@link ConversationEvent} and
- * {@link org.springframework.ai.agent.conversation.ConversationListener
- * ConversationListener}, and the ones of the {@link org.springframework.ai.agent.graph
- * graph}, {@link org.springframework.ai.agent.model model} and
- * {@link org.springframework.ai.agent.tools tools} packages.
- * <p>
- * This interface is open to custom events, received by the {@link AgentListener}s of
- * their type. A custom concern can follow the same pattern: a listener interface
- * extending {@code AgentListener<MyEvent>}, whose default
- * {@link AgentListener#eventType() eventType} returns {@code MyEvent.class} and whose
- * default {@link AgentListener#onEvent onEvent} routes each event to a dedicated method
- * with {@code instanceof} checks.
+ * Events identify their source through {@link #path()} and are delivered to matching
+ * {@link AgentListener listeners}. Custom event types may implement this interface.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see ExecutionPipeline#publish(AgentEvent)
+ * @see AgentRun#events()
+ * @see RunEvent
+ * @see AgentLifecycleEvent
+ * @see ConversationEvent
  */
 public interface AgentEvent {
 
 	/**
-	 * The path of the context this event was published from.
+	 * Return the source context path.
+	 * @see ExecutionContext#getPath()
 	 */
 	String path();
 

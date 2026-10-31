@@ -17,22 +17,22 @@
 package org.springframework.ai.agent;
 
 /**
- * The lifecycle events of each agent invocation, dispatched to
- * {@link AgentLifecycleListener}s, see {@link AgentLifecycle}.
+ * Lifecycle event for an agent invocation, including nested agents.
+ *
  * <p>
- * Unlike {@link RunEvent run events}, published for the top-level agent only, these
- * events are published by every agent of the run, nested ones being told apart by
- * {@link #isNested()}. They are never the terminal events of the stream of a run.
+ * Use {@link #isNested()} to select nested invocations. These events do not terminate the
+ * run's event stream.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see AgentLifecycleListener
+ * @see RunEvent
  */
 public sealed interface AgentLifecycleEvent extends AgentEvent {
 
 	/**
-	 * Whether this event is published by a sub agent, as opposed to the top-level agent
-	 * of the run, whose path is empty.
+	 * Return whether the event belongs to a nested agent.
 	 */
 	default boolean isNested() {
 		return !path().isEmpty();

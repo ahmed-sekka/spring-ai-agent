@@ -26,37 +26,28 @@ import org.springframework.ai.agent.AgentLifecycleEvent.AgentStartedEvent;
 import org.springframework.util.Assert;
 
 /**
- * The lifecycle of each agent invocation, top-level or nested, shared by the agent
- * implementations: it invokes the {@link AgentLifecycleHook agent lifecycle hooks}, the
- * ones of the outer agents first, and publishes the {@link AgentLifecycleEvent agent
- * lifecycle events}, in this order:
- * <ol>
- * <li>{@link AgentLifecycleHook#onAgentStart}, then {@link AgentStartedEvent};</li>
- * <li>the execution of the agent, followed for a sub agent by the
- * {@link ExecutionContextPropagation#complete completion} of its propagation;</li>
- * <li>{@link AgentLifecycleHook#onAgentCompletion}, then
- * {@link AgentCompletedEvent}.</li>
- * </ol>
- * The top-level agent is invoked by {@link RunLifecycle}, within its run, and a nested
- * agent with {@link #nested}. Each hook whose {@link AgentLifecycleHook#onAgentStart}
- * returned normally gets exactly one terminal callback, the others none:
- * <ul>
- * <li>A {@link RuntimeException}, other than the interruption of the agent, invokes
- * {@link AgentLifecycleHook#onAgentFailure}, whose exceptions are added as suppressed,
- * publishes {@link AgentFailedEvent} and propagates as is. An
- * {@link InteractionRequiredException} thrown by a hook is wrapped in a
- * {@link RunException}, since a hook cannot interrupt the agent.</li>
- * <li>An {@link InteractionRequiredException} thrown by the agent invokes
- * {@link AgentLifecycleHook#onAgentInterruption}, publishes {@link AgentInterruptedEvent}
- * and propagates as is, unless a hook throws, which fails the invocation instead.</li>
- * <li>A cancellation publishes no {@link AgentFailedEvent}, since nobody would receive
- * it.</li>
- * </ul>
- * {@link Error}s propagate without hooks nor events.
+ * Delegate for invoking an agent with lifecycle hooks and events.
+ *
+ * <p>
+ * Invoke {@link AgentLifecycleHook#onAgentStart} before {@link AgentStartedEvent}, then
+ * execute the agent, complete nested propagation, and invoke
+ * {@link AgentLifecycleHook#onAgentCompletion} before {@link AgentCompletedEvent}.
+ *
+ * <p>
+ * Failures invoke failure hooks and publish {@link AgentFailedEvent} before propagating.
+ * Agent interruptions invoke interruption hooks and publish
+ * {@link AgentInterruptedEvent}. Hook exceptions fail the invocation; failure-hook
+ * exceptions are suppressed on the original failure.
+ *
+ * <p>
+ * Cancellation does not publish a failure event. {@link Error Errors} propagate without
+ * terminal hooks or events.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see AgentLifecycleHook
+ * @see RunLifecycle
  */
 public final class AgentLifecycle {
 
@@ -103,12 +94,10 @@ public final class AgentLifecycle {
 	}
 
 	/**
-	 * Invoke a sub agent, typically from
-	 * {@link Agent#nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)}:
-	 * create its nested context with the pipeline bound to the invocation, see
-	 * {@link ExecutionPipeline#withListeners(Function)}, then {@link #invoke invoke} it
-	 * and {@link ExecutionContextPropagation#complete complete} its propagation. A
-	 * failure while creating the context propagates without hooks nor events.
+	 * Create a nested context, invoke the agent, and complete its propagation.
+	 * <p>
+	 * Bind listeners for the duration of the invocation. Context creation failures
+	 * propagate without lifecycle hooks or events.
 	 * @param pipeline the pipeline of the agent, made of its own features
 	 * @param propagation the propagation the nested context is created with
 	 * @param contextFactory creates and initializes the nested context with

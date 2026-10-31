@@ -31,35 +31,20 @@ import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.util.Assert;
 
 /**
- * The pipeline of a run: the hooks, listeners and interceptors installed by the
- * {@link Feature features} enabled on an agent, in the order they were installed, built
- * once per agent with a {@link #builder() builder}.
- * <ul>
- * <li>{@link AgentHook Hooks} are {@link #invokeHooks(Class, Consumer) invoked} inline at
- * the execution boundaries of the run, by {@link RunLifecycle}, {@link AgentLifecycle}
- * and the agents.</li>
- * <li>{@link AgentListener Listeners} are notified of the events
- * {@link #publish(AgentEvent) published} during the run, always asynchronously.</li>
- * <li>{@link AgentInterceptor Interceptors} {@link #intercept(Class, Object) wrap} the
- * operations of the run, always inline.</li>
- * </ul>
+ * Registry of hooks, listeners, and interceptors installed by agent {@link Feature
+ * features}.
+ *
  * <p>
- * Each run of the agent binds the pipeline to the publication of its events with
- * {@link #withListeners(Function)} or
- * {@link AgentRun#start(Function, RunIdentification, Object, boolean, ExecutionPipeline, AgentRun.Body)},
- * which also sends them to the consumer of the stream of the run, if {@link AgentRun
- * streamed}. Sub agents bind their own listeners for the duration of their invocation,
- * and the pipeline of their context inherits the one of the parent context, while
- * subgraphs reuse the pipeline of their agent. Outer features thus observe the inner
- * execution, and sub agents and subgraphs publish into the stream of the outer run.
- * <p>
- * The hooks of a sub agent are invoked after the ones of the outer agents, except its
- * {@link RunHook run hooks}, which are not invoked since a sub agent has no run of its
- * own.
+ * Build once per agent and bind to each invocation with {@link #withListeners(Function)}
+ * or {@link AgentRun#start}. A nested agent inherits its parent's pipeline, while a
+ * subgraph reuses its agent's pipeline.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see AgentHook
+ * @see AgentListener
+ * @see AgentInterceptor
  */
 public final class ExecutionPipeline {
 
@@ -102,14 +87,14 @@ public final class ExecutionPipeline {
 	}
 
 	/**
-	 * A builder of a pipeline, given the features in the order they are added.
+	 * Create a pipeline builder.
 	 */
 	public static Builder builder() {
 		return new Builder();
 	}
 
 	/**
-	 * A builder initialized with the hooks, listeners and interceptors of this pipeline.
+	 * Create a builder initialized with this pipeline.
 	 */
 	public Builder mutate() {
 		Builder builder = new Builder();
@@ -120,10 +105,10 @@ public final class ExecutionPipeline {
 	}
 
 	/**
-	 * Return an interception chain around {@code target}, using all registered
-	 * interceptors applicable (of type {@code I}). The first interceptor in the list is
-	 * the innermost (closer to the actual target), while the last becomes the outermost,
-	 * the interceptors of the parent pipeline wrapping the ones of this pipeline.
+	 * Wrap the target with registered interceptors of the given type.
+	 * <p>
+	 * Interceptors are applied in registration order, with the last outermost. Parent
+	 * interceptors wrap this pipeline's interceptors.
 	 * @param type the interceptor interface
 	 * @param target the actual operation to decorate
 	 * @return the target operation wrapped by all applicable interceptors
@@ -178,17 +163,13 @@ public final class ExecutionPipeline {
 	}
 
 	/**
-	 * Execute the blocking {@link Agent#result(Object) invocation} (or
-	 * {@link Agent#resumeResult resumption}) of an agent, or the invocation of a nested
-	 * agent, with this pipeline bound to the publication of its events, like
-	 * {@link AgentRun#start(Function, RunIdentification, Object, boolean, ExecutionPipeline, AgentRun.Body)}
-	 * does for a streamed run, but without stream.
+	 * Execute the body on the caller's thread with a pipeline bound to its listeners.
 	 * <p>
-	 * The body runs on the caller's thread, while the listeners are each notified on
-	 * their own thread, in order. They are done when this method returns or throws, after
-	 * having seen the events published before a failure.
+	 * Wait for listeners to finish before returning or propagating a failure.
 	 * @param body the execution of the agent, given the pipeline bound to its run
 	 * @return the output of the body
+	 * @see AgentListener
+	 * @see AgentRun#start
 	 */
 	public <O> O withListeners(Function<ExecutionPipeline, O> body) {
 		if (this.listeners.isEmpty()) {
@@ -289,10 +270,8 @@ public final class ExecutionPipeline {
 		}
 
 		/**
-		 * Install a hook, invoked inline, at the boundaries of the hook interfaces it
-		 * implements, like {@link RunHook} or
-		 * {@link org.springframework.ai.agent.chatclient.TurnHook TurnHook}, in the order
-		 * hooks are installed. A hook implementing several of them is installed once.
+		 * Install a hook for each hook interface it implements.
+		 * @see AgentHook
 		 */
 		public Builder installHook(AgentHook hook) {
 			Assert.notNull(hook, "hook must not be null");
@@ -301,8 +280,8 @@ public final class ExecutionPipeline {
 		}
 
 		/**
-		 * Install a listener, notified of the events of its
-		 * {@link AgentListener#eventType() type}, always asynchronously.
+		 * Install a listener for its declared event type.
+		 * @see AgentListener
 		 */
 		public Builder installListener(AgentListener<?> listener) {
 			Assert.notNull(listener, "listener must not be null");
@@ -312,7 +291,8 @@ public final class ExecutionPipeline {
 		}
 
 		/**
-		 * Install an interceptor, always running inline.
+		 * Install an interceptor.
+		 * @see AgentInterceptor
 		 */
 		public Builder installInterceptor(AgentInterceptor<?> interceptor) {
 			Assert.notNull(interceptor, "interceptor must not be null");

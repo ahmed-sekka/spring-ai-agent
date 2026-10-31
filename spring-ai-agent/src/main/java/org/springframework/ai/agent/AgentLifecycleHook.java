@@ -17,46 +17,35 @@
 package org.springframework.ai.agent;
 
 /**
- * An {@link AgentHook} invoked at the boundaries of each agent invocation, with the
- * context of the agent, see {@link AgentLifecycle}.
- * <p>
- * Unlike {@link RunHook run hooks}, invoked for the top-level agent only, agent lifecycle
- * hooks are invoked for every agent of the run. A hook only handling sub agents checks
- * {@link ExecutionContext#isNested()}:
+ * Hook for the lifecycle of every agent invocation, including nested agents.
  *
- * <pre class="code">
- * public void onAgentStart(ExecutionContext context) {
- *     if (context.isNested()) {
- *         // ...
- *     }
- * }
- * </pre>
  * <p>
- * Each hook whose {@link #onAgentStart} returned normally gets exactly one of
- * {@link #onAgentCompletion}, {@link #onAgentFailure} and {@link #onAgentInterruption}: a
- * hook releasing what it set up in {@link #onAgentStart} must do it in all three, and
- * before throwing from {@link #onAgentStart}.
+ * Use {@link ExecutionContext#isNested()} to select nested invocations. For normal
+ * completion, runtime failure, or interruption, each hook whose {@link #onAgentStart}
+ * returned normally receives one terminal callback. Release resources in all terminal
+ * callbacks and before throwing from {@code onAgentStart}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
  * @see AgentLifecycleListener
+ * @see AgentLifecycle
  */
 public interface AgentLifecycleHook extends AgentHook {
 
 	/**
-	 * Called when an agent starts or is resumed, once the attributes of its context are
-	 * set, before the {@link AgentLifecycleEvent.AgentStartedEvent} is published: after
-	 * {@link RunHook#onRunStart} for the top-level agent of a run.
+	 * Invoked after context initialization, before the agent start event.
+	 * <p>
+	 * For the top-level agent, this follows {@link RunHook#onRunStart}.
 	 * @param context the context of the agent
 	 */
 	default void onAgentStart(ExecutionContext context) {
 	}
 
 	/**
-	 * Called when the agent returns its output, before the
-	 * {@link AgentLifecycleEvent.AgentCompletedEvent} is published: before
-	 * {@link RunHook#onRunCompletion} for the top-level agent of a run.
+	 * Invoked with the agent output, before the agent completion event.
+	 * <p>
+	 * For the top-level agent, this precedes {@link RunHook#onRunCompletion}.
 	 * @param output the output of the agent
 	 * @param context the context of the agent
 	 */
@@ -64,9 +53,9 @@ public interface AgentLifecycleHook extends AgentHook {
 	}
 
 	/**
-	 * Called when an agent fails, before the {@link AgentLifecycleEvent.AgentFailedEvent}
-	 * is published and the exception propagates: before {@link RunHook#onRunFailure} for
-	 * the top-level agent of a run, which wraps it in a {@link RunException}.
+	 * Invoked before the agent failure event and exception propagation.
+	 * <p>
+	 * For the top-level agent, this precedes {@link RunHook#onRunFailure}.
 	 * @param error the exception the agent failed with
 	 * @param context the context of the agent
 	 */
@@ -74,10 +63,9 @@ public interface AgentLifecycleHook extends AgentHook {
 	}
 
 	/**
-	 * Called when an agent is interrupted by an {@link InteractionRequiredException},
-	 * before the {@link AgentLifecycleEvent.AgentInterruptedEvent} is published and the
-	 * exception propagates: before {@link RunHook#onRunInterruption} for the top-level
-	 * agent of a run.
+	 * Invoked before the agent interruption event and exception propagation.
+	 * <p>
+	 * For the top-level agent, this precedes {@link RunHook#onRunInterruption}.
 	 * @param interruption the interruption
 	 * @param context the context of the agent
 	 */

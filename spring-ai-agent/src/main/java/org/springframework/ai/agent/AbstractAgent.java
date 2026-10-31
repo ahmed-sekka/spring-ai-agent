@@ -27,18 +27,12 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
 /**
- * Base class for {@link Agent} implementations, which provide the input and output types
- * to the constructor and implement {@link #execute(Object, ExecutionContext)}. The base
- * class handles the run and agent lifecycles for blocking, streamed, resumed and nested
- * invocations.
+ * Base class for {@link Agent} implementations with run and agent lifecycle support.
+ *
  * <p>
- * {@code execute} is expected to update the {@link ExecutionContext#getConversation()
- * conversation}, publish its {@link AgentEvent events} through the
- * {@link ExecutionContext#getPipeline() pipeline}, stream model responses when
- * {@link ExecutionContext#isStreaming()} is {@code true}, and support resuming from the
- * {@link ExecutionContext#restoreResumeState(Class) resume state} or, after throwing an
- * {@link InteractionRequiredException}, the
- * {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference) resume value}.
+ * Subclasses implement {@link #execute(Object, ExecutionContext)}, shared by blocking,
+ * streamed, resumed, and nested invocations. Context creation may be overridden to
+ * provide additional capabilities.
  *
  * @author Sebastien Deleuze
  * @param <I> the agent input type
@@ -142,7 +136,16 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	/**
-	 * Execute the agent on the given context, whether it runs at the top level or nested.
+	 * Execute the agent on a root or nested context.
+	 * <p>
+	 * Implementations update the {@link ExecutionContext#getConversation() conversation}
+	 * and publish events through the {@link ExecutionContext#getPipeline() pipeline}.
+	 * Model calls should honor {@link ExecutionContext#isStreaming()}.
+	 * <p>
+	 * Resumable implementations restore the
+	 * {@link ExecutionContext#restoreResumeState(Class) pending state} and consume the
+	 * {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference) resume
+	 * value} when continuing after an {@link InteractionRequiredException}.
 	 * @param input the agent input
 	 * @param context the execution context
 	 * @return the agent output

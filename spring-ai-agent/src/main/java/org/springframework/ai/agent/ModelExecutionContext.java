@@ -50,26 +50,19 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
 /**
- * An {@link ExecutionContext} that allows to call a model and execute tools, without
- * exposing the model or the tools themselves: callers only see high level {@link #call()
- * call} and {@link #executeToolCalls(List) executeToolCalls} operations, which read and
- * update the {@link #getConversation() conversation} and
- * {@link ExecutionPipeline#publish(AgentEvent) publish} the relevant events.
+ * {@link ExecutionContext} with model and tool execution support.
+ *
  * <p>
- * This context is created by an agent with its own model, tools and instructions,
- * typically a {@link org.springframework.ai.agent.graph.ModelGraphAgent} whose nodes need
- * it. The instructions are sent as a system message before the conversation with each
- * model call, without being stored in the conversation, so they are neither propagated to
- * sub agents nor persisted in sessions.
- * <p>
- * Each model call publishes a {@link ModelCallStartedEvent}, the {@link ModelFrameEvent
- * frames} of its response, as deltas if the model is asked to stream it, a
- * {@link ModelCallCompletedEvent} or {@link ModelCallFailedEvent}, then a
- * {@link MessageEvent} for each message it appended to the conversation.
+ * Model and tool operations publish events through the pipeline. Agent instructions are
+ * sent as a system message on each model call and are not stored in the conversation.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see #call()
+ * @see #executeToolCalls(List)
+ * @see org.springframework.ai.agent.graph.ModelGraphAgent
+ * @see org.springframework.ai.agent.model.ModelEvent
  */
 public final class ModelExecutionContext extends ExecutionContext {
 
@@ -179,16 +172,19 @@ public final class ModelExecutionContext extends ExecutionContext {
 	}
 
 	/**
-	 * Send the instructions, if any, then the current conversation, with the default
-	 * options and the available tools, to the model. The reply is appended to the
-	 * conversation and returned.
+	 * Call the model with the instructions, conversation, default options, and available
+	 * tools. Append the reply to the conversation and return it.
+	 * @see org.springframework.ai.agent.model.ModelEvent
 	 */
 	public AssistantMessage call() {
 		return doCall(null, true, null);
 	}
 
 	/**
-	 * Append {@code message} to the conversation, then {@link #call()} the model.
+	 * Variant of {@link #call()} that includes the given message in the request.
+	 * <p>
+	 * Append the message and reply to the conversation together after a successful model
+	 * response.
 	 */
 	public AssistantMessage call(Message message) {
 		return doCall(message, true, null);
@@ -203,12 +199,11 @@ public final class ModelExecutionContext extends ExecutionContext {
 	}
 
 	/**
-	 * Append {@code message} to the conversation, then call the model for a structured
-	 * answer of the given type, with the tools still available. The format instructions
-	 * of the type are appended to the instructions sent to the model, but not stored in
-	 * the conversation. The reply is appended to the conversation, and returned in a
-	 * {@link StructuredResponse} holding its value converted to the given type, or no
-	 * value if the reply has tool calls.
+	 * Variant of {@link #call(Message)} requesting a structured response.
+	 * <p>
+	 * Tools remain available. Format instructions are sent to the model without being
+	 * stored in the conversation. The converted value is absent when the reply contains
+	 * tool calls.
 	 */
 	public <T> StructuredResponse<T> callStructured(Message message, ParameterizedTypeReference<T> outputType) {
 		BeanOutputConverter<T> converter = new BeanOutputConverter<>(outputType);

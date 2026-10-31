@@ -17,34 +17,25 @@
 package org.springframework.ai.agent;
 
 /**
- * A hook participating in a run at its execution boundaries, installed by a
- * {@link Feature} with {@link ExecutionPipeline.Builder#installHook(AgentHook)}. Each
- * boundary has its own hook interface:
- * <ul>
- * <li>{@link RunHook}: the lifecycle of the run, for the top-level agent only;</li>
- * <li>{@link AgentLifecycleHook}: the lifecycle of every agent invocation, top-level and
- * nested;</li>
- * <li>{@link org.springframework.ai.agent.chatclient.TurnHook TurnHook}: the rounds of
- * the tool loop of a {@link org.springframework.ai.agent.chatclient.ChatClientAgent
- * ChatClientAgent}.</li>
- * </ul>
+ * Callback at an agent execution boundary, with access to the {@link ExecutionContext}.
+ *
  * <p>
- * Hooks run inline, on the thread of the agent, with the {@link ExecutionContext}, which
- * they can read and change, like setting an attribute or restoring a resume state, except
- * that the hooks of the later rounds of a
- * {@link org.springframework.ai.agent.chatclient.ChatClientAgent ChatClientAgent} run on
- * Reactor threads when streaming, without the {@code ThreadLocal}s of the agent thread.
- * They are invoked in the order they were installed, the ones of the outer agents before
- * the ones of a sub agent. An exception thrown by a hook propagates as a failure, even an
- * {@link InteractionRequiredException}: a hook cannot interrupt the run.
+ * Hooks run inline and may update the context. Exceptions fail the invocation; throwing
+ * {@link InteractionRequiredException} from a hook does not interrupt it. Streaming
+ * callbacks may run on Reactor threads without the caller's thread-local state.
+ *
  * <p>
- * Unlike an {@link AgentInterceptor}, a hook does not wrap an operation, so it cannot
- * retry or skip anything. A single object can implement several hook interfaces: it is
- * installed once and invoked at each boundary it implements.
+ * A hook may implement several boundary interfaces and be installed once. Ordering is
+ * defined by {@link ExecutionPipeline#invokeHooks(Class, java.util.function.Consumer)}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see RunHook
+ * @see AgentLifecycleHook
+ * @see org.springframework.ai.agent.chatclient.TurnHook
+ * @see AgentInterceptor
+ * @see AgentListener
  */
 public interface AgentHook {
 

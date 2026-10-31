@@ -19,7 +19,17 @@ package org.springframework.ai.agent;
 import java.util.UUID;
 
 /**
- * The identification of an agent run, see {@link Agent} for how its components are used.
+ * Identification of a conversation session and a run within it.
+ *
+ * <p>
+ * Use {@link #forSession(String)} to start a new run in an existing session. Reuse the
+ * same identification to retry a failed run or resume an interrupted one. Session
+ * persistence and checkpoint recovery require the corresponding features.
+ *
+ * <p>
+ * {@link #random()} starts a new session and run. The generated identification is
+ * available from {@link AgentRunResult#runId()}, {@link AgentRun#getRunId()}, or
+ * {@link RunException#getRunId()}.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
@@ -28,6 +38,8 @@ import java.util.UUID;
  * {@link Agent#result(Object, RunIdentification) invocations}
  * @param runId correlates the attempts of a single run, interrupted by a failure or a
  * human-in-the-loop pause, until it completes
+ * @see Agent#result(Object, RunIdentification)
+ * @see Agent#resumeResult(Object, RunIdentification, Object)
  */
 public record RunIdentification(String sessionId, String runId) {
 

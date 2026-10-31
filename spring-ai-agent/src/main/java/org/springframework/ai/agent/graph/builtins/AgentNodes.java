@@ -39,20 +39,19 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.ResolvableType;
 
 /**
- * Built-in {@link Node nodes}.
+ * Factory methods for common agent graph nodes.
+ *
  * <p>
- * Nodes that call a model need a {@link ModelExecutionContext}, so they can only be used
- * in graphs run by a {@link org.springframework.ai.agent.graph.ModelGraphAgent}. The
- * other ones fit any graph.
- * <p>
- * {@link #agent(String, Agent, ExecutionContextPropagation)} is the way to nest another
- * agent, a sub agent, whatever its implementation, in a graph, and
- * {@link #subgraph(String, Graph)} the way to split the graph of a single agent into
- * reusable fragments, keeping its model, tools and conversation.
+ * Model operations require a {@link ModelExecutionContext} supplied by a
+ * {@link org.springframework.ai.agent.graph.ModelGraphAgent}. Other nodes work with a
+ * plain {@link ExecutionContext}.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
+ * @see #agent(String, Agent, ExecutionContextPropagation)
+ * @see #subgraph(String, Graph)
+ * @see AgentGraphs
  */
 public final class AgentNodes {
 
@@ -70,8 +69,7 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A node that appends its {@code String} input to the conversation as a user message,
-	 * calls the model, and returns its reply, also appended to the conversation.
+	 * Create a node that calls the model with its input as a user message.
 	 * @see ModelExecutionContext#call(Message)
 	 */
 	public static Node<String, AssistantMessage> callModel(String name) {
@@ -106,8 +104,8 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A node that executes a list of {@link ToolCall} requests and returns the results as
-	 * a {@link ToolResponseMessage}.
+	 * Create a node that executes tool calls and returns their results as a
+	 * {@link ToolResponseMessage}.
 	 * @see ModelExecutionContext#executeToolCalls(List)
 	 */
 	public static Node<List<ToolCall>, ToolResponseMessage> executeToolCalls(String name) {
@@ -119,8 +117,8 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A node that appends tool results to the conversation, calls the model, and returns
-	 * its reply, also appended to the conversation.
+	 * Create a node that sends tool results to the model and returns its reply.
+	 * @see ModelExecutionContext#call(Message)
 	 */
 	public static Node<ToolResponseMessage, AssistantMessage> sendToolResults(String name) {
 		return builder(name).inputType(ToolResponseMessage.class)
@@ -138,18 +136,13 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A node that
-	 * {@link Agent#nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)
-	 * runs} an {@link Agent} as a sub agent, nested in the graph context, the agent
-	 * creating its own context derived from the graph one according to
-	 * {@code propagation}: its own conversation, and the
-	 * {@link ExecutionContext#getAttribute attributes} it overrides. The outer features
-	 * always observe the inner run. To split the graph of the same agent instead, see
-	 * {@link #subgraph(String, Graph)}.
+	 * Create a node that invokes the given agent with the specified propagation.
 	 * <p>
-	 * The node only needs an {@link ExecutionContext}: the agent calls its own model, if
-	 * any, never the one of the outer agent. The input and output types of the node are
-	 * the {@link Agent#getInputType() ones} of the agent.
+	 * The agent supplies its own model and tools. The node uses the agent's input and
+	 * output types and requires only an {@link ExecutionContext}.
+	 * @see Agent#nestedResult(Object, ExecutionContext, String,
+	 * ExecutionContextPropagation)
+	 * @see #subgraph(String, Graph)
 	 */
 	public static <I, O> Node<I, O> agent(String name, Agent<I, O> agent, ExecutionContextPropagation propagation) {
 		return builder(name).inputType(agent.getInputType())
@@ -159,27 +152,16 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A node that walks {@code graph} as a subgraph, a part of the same agent, on a
-	 * {@link ExecutionContext#child(String) child} of the graph context, with its own
-	 * {@link ExecutionContext#getPath() path} segment.
+	 * Create a node that executes a subgraph on a {@link ExecutionContext#child(String)
+	 * child context}.
 	 * <p>
-	 * This splits the graph of a single agent into reusable fragments, like
-	 * {@link AgentGraphs#toolCallLoop()}, and differs from
-	 * {@link #agent(String, Agent, ExecutionContextPropagation)}, which nests another
-	 * agent:
-	 * <ul>
-	 * <li>a subgraph is the same agent: it keeps its model, tools and instructions,
-	 * shares its very conversation and its attributes, and is observed by its features
-	 * only, its boundaries being the {@link org.springframework.ai.agent.graph.NodeEvent
-	 * node events} of this node;</li>
-	 * <li>a sub agent is another agent, with its own model, if any, tools, instructions
-	 * and features, and a conversation of its own, derived from the graph one according
-	 * to an {@link ExecutionContextPropagation}.</li>
-	 * </ul>
-	 * The node needs the {@link Graph#getContextType() context} the nodes of
-	 * {@code graph} need, at least an {@link ExecutionContext}.
+	 * The subgraph shares the agent's model, tools, instructions, conversation, and
+	 * features. Its nodes determine the required {@link Graph#getContextType() context
+	 * type}.
 	 * @param name the name of the node, also appended to the path of the child context
 	 * @param graph the graph to walk
+	 * @see #agent(String, Agent, ExecutionContextPropagation)
+	 * @see AgentGraphs#toolCallLoop()
 	 */
 	public static <I, O> Node<I, O> subgraph(String name, Graph<I, O> graph) {
 		GraphWalker<I, O> walker = new GraphWalker<>(graph);
@@ -191,8 +173,7 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A pass-through node that appends the message created from its input to the
-	 * conversation of the graph context.
+	 * Create a pass-through node that contributes a message derived from its input.
 	 */
 	public static <T> Node<T, T> contributeMessage(String name, Class<T> type, Function<T, Message> messageFactory) {
 		return builder(name).inputType(type).outputType(type).action((input, ctx) -> {
@@ -212,16 +193,12 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A node that interrupts the run with an {@link InteractionRequiredException} whose
-	 * payload is created from its input by {@code fn}, typically a question for a human.
-	 * When the run is {@link Agent#resumeResult(Object, RunIdentification, Object)
-	 * resumed}, the node returns the value to resume with, of type {@code resumeType},
-	 * instead.
+	 * Create a node that interrupts the run with a payload derived from its input.
 	 * <p>
-	 * The value is held by the root context of the resumed run, and consumed by the first
-	 * interrupt node that runs, at any nesting depth: it does not depend on the graph
-	 * instance, so a run can be resumed with a graph built again, typically after a
-	 * restart.
+	 * On resume, return the supplied value of type {@code resumeType}. The first
+	 * interrupt node reached consumes that value, regardless of nesting depth.
+	 * @see InteractionRequiredException
+	 * @see Agent#resumeResult(Object, RunIdentification, Object)
 	 */
 	public static <I, O> Node<I, O> interrupt(String name, ParameterizedTypeReference<I> inputType,
 			ParameterizedTypeReference<O> resumeType, Function<I, ?> fn) {
@@ -239,7 +216,7 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * A pass-through node that prints its input on the standard output.
+	 * Create a pass-through node that prints its input to standard output.
 	 */
 	public static <I> Node<I, I> sout(String name, Class<I> type) {
 		return builder(name).inputType(type).outputType(type).action(i -> {

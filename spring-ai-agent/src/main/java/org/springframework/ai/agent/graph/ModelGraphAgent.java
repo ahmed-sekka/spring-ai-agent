@@ -31,14 +31,18 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.graph.Graph;
 
 /**
- * An {@link org.springframework.ai.agent.Agent} running a {@link Graph} whose nodes can
- * call a model and execute tools through a {@link ModelExecutionContext}: an alternative
- * to the more monolithic {@link org.springframework.ai.agent.chatclient.ChatClientAgent}
- * where the graph owns the tool loop.
+ * Graph-based agent whose nodes call a model and execute tools through a
+ * {@link ModelExecutionContext}.
+ *
  * <p>
- * The model, tools and instructions are the ones configured on the
- * {@link ModelGraphAgentBuilder builder}, never inherited from an outer agent when
- * nested.
+ * The {@link ModelGraphAgentBuilder builder} configures the model, tools, and
+ * instructions independently of any parent agent.
+ *
+ * <p>
+ * The graph controls the model and tool calls, for example through
+ * {@link org.springframework.ai.agent.graph.builtins.AgentGraphs#toolCallLoop()}. Use
+ * {@link org.springframework.ai.agent.chatclient.ChatClientAgent} for an agent whose tool
+ * loop is managed by a chat client.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard

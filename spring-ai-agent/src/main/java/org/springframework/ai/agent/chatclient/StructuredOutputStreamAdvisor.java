@@ -34,17 +34,12 @@ import org.springframework.ai.model.tool.StructuredOutputChatOptions;
 import org.springframework.core.Ordered;
 
 /**
- * Per request advisor asking the model of each streamed round for a structured output,
- * since a streamed {@code ChatClient} request has no {@code entity(..)} variant, and
- * {@link ChatModelStreamAdvisor}, unlike {@link ChatModelCallAdvisor}, does not add the
- * format instructions.
+ * Advisor that adds structured output instructions to streamed model requests.
+ *
  * <p>
- * Sets the format, and the JSON schema when native structured output is enabled, in the
- * request context, then augments the prompt like {@link ChatModelCallAdvisor} does: with
- * the native schema if the options support it, otherwise with the format appended to the
- * last user message. Ordered just before {@link ChatModelStreamAdvisor}, so the advisors
- * of the client and {@link ModelEventsAdvisor} see the request without the format, as in
- * call mode.
+ * Uses a native JSON schema when supported, otherwise appends format instructions to the
+ * last user message. Runs immediately before {@link ChatModelStreamAdvisor}, matching the
+ * behavior of {@link ChatModelCallAdvisor}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard

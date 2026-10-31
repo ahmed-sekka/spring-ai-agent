@@ -17,26 +17,25 @@
 package org.springframework.ai.agent;
 
 /**
- * An {@link AgentHook} invoked at the lifecycle boundaries of a run, with its root
- * context, see {@link RunLifecycle} for the detailed sequence.
+ * Hook for the lifecycle of a top-level run, with access to its root context.
+ *
  * <p>
- * Run hooks are invoked for the top-level agent of a run only, each time it starts or is
- * resumed. Since a sub agent has no run of its own, the run hooks installed by its
- * features are never invoked: use an {@link AgentLifecycleHook} for every agent.
+ * Nested agents do not invoke run hooks. Use {@link AgentLifecycleHook} for callbacks on
+ * every agent invocation.
+ *
  * <p>
- * Each hook whose {@link #onRunStart} returned normally gets exactly one of
- * {@link #onRunCompletion} (on success only), {@link #onRunFailure} and
- * {@link #onRunInterruption}, and the others get none. A hook releasing what it set up in
- * {@link #onRunStart}, like closing a span or clearing the MDC, must therefore do it in
- * all three, and before throwing from {@link #onRunStart}.
+ * For normal completion, runtime failure, or interruption, each hook whose
+ * {@link #onRunStart} returned normally receives one terminal callback. Release resources
+ * in all terminal callbacks and before throwing from {@code onRunStart}.
+ *
  * <p>
- * An exception thrown by {@link #onRunStart}, {@link #onRunCompletion} or
- * {@link #onRunInterruption} fails the run, while one thrown by {@link #onRunFailure} is
- * added as suppressed to the failure.
+ * Exceptions from start, completion, or interruption callbacks fail the run. Exceptions
+ * from {@link #onRunFailure} are suppressed on the failure.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see RunLifecycle
  */
 public interface RunHook extends AgentHook {
 

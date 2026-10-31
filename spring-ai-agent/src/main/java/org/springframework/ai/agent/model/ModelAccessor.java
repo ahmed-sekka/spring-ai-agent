@@ -56,18 +56,15 @@ public interface ModelAccessor {
 	ChatResponse call(Prompt prompt, ExecutionContext context);
 
 	/**
-	 * Streaming variant of {@link #call(Prompt, ExecutionContext)}, used when an agent
-	 * {@link Agent#run(Object) run} streams. Unsupported by default.
+	 * Streaming variant of {@link #call(Prompt, ExecutionContext)}, used by streamed
+	 * {@link Agent#run(Object) agent runs} when model response streaming is enabled.
+	 * Unsupported by default; callers can disable model streaming with
+	 * {@link Agent#run(Object, org.springframework.ai.agent.RunIdentification, boolean)}.
 	 * <p>
-	 * The returned frames are zero or more {@link ChatModelFrame.TextDelta} and
-	 * {@link ChatModelFrame.ReasoningDelta}, then a {@link ChatModelFrame.TextComplete},
-	 * {@link ChatModelFrame.ReasoningComplete} or {@link ChatModelFrame.ToolCallComplete}
-	 * for each text, reasoning or tool call of the whole response, then exactly one
-	 * {@link ChatModelFrame.End} holding this response. Use
-	 * {@link ChatModelFrames#from(Flux)} to create them from the responses of a
-	 * {@link ChatModel#stream(Prompt) streamed} {@link ChatModel} call, and
-	 * {@link SourceAdapter#toSource(org.reactivestreams.Publisher)} to adapt them to a
-	 * {@link Source}, closed by the caller once it has read them.
+	 * Return frames in the order defined by {@link ChatModelFrame}. The caller closes the
+	 * source after consumption. Use {@link ChatModelFrames#from(Flux)} and
+	 * {@link SourceAdapter#toSource(org.reactivestreams.Publisher)} to adapt a streamed
+	 * {@link ChatModel} response.
 	 * @param prompt the prompt sent to the model
 	 * @param context the context of the agent calling the model
 	 * @throws UnsupportedOperationException if this accessor does not support streaming
@@ -77,8 +74,9 @@ public interface ModelAccessor {
 	}
 
 	/**
-	 * The default options of the model calls, combined with the tools of the agent. Empty
-	 * by default.
+	 * Return the default model options, combined with the agent's tools.
+	 * <p>
+	 * Return empty options by default.
 	 */
 	default ChatOptions getDefaultOptions() {
 		return ToolCallingChatOptions.builder().build();

@@ -27,51 +27,29 @@ import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.RunEvent.RunStartedEvent;
 
 /**
- * The lifecycle of a top-level run, shared by the agent implementations: it invokes the
- * {@link RunHook run hooks} installed by the features of the run and publishes the
- * {@link RunEvent run events}, in this order:
- * <ol>
- * <li>{@link RunHook#onRunStart}, then the initialization of the root context, like
- * setting its resume value and the attributes of the agent, then
- * {@link RunStartedEvent};</li>
- * <li>the {@link AgentLifecycle#invoke invocation} of the agent, with its
- * {@link AgentLifecycleHook agent lifecycle hooks} and {@link AgentLifecycleEvent events}
- * around its execution;</li>
- * <li>{@link RunHook#onRunCompletion}, then {@link RunCompletedEvent}.</li>
- * </ol>
- * A run ends with exactly one terminal event, and each run hook whose
- * {@link RunHook#onRunStart} returned normally gets exactly one terminal callback, while
- * the others get none:
- * <ul>
- * <li>A {@link RuntimeException} thrown by any of these steps, other than the
- * interruption of the agent, fails the run: the exception is wrapped in a
- * {@link RunException}, unless it is already one of this run, then
- * {@link RunHook#onRunFailure} is invoked on the started hooks that have not had a
- * terminal callback yet, the exceptions it throws being added as suppressed to the
- * failure, then {@link RunFailedEvent} is published and the failure is thrown. An
- * {@link InteractionRequiredException} thrown by a hook or by the initialization is a
- * failure, not an interruption. When a run hook or the initialization fails, the root
- * context given to {@link RunHook#onRunFailure} may lack the attributes of the agent and
- * its resume value.</li>
- * <li>An {@link InteractionRequiredException} thrown by the agent interrupts the run:
- * {@link RunHook#onRunInterruption} is invoked, then {@link RunInterruptedEvent} is
- * published and the interruption is thrown. If a hook throws, the run fails with that
- * exception instead, wrapped like any failure, the interruption being added as suppressed
- * to the failure.</li>
- * <li>When the run is cancelled, typically because the consumer of its stream closed it,
- * no {@link RunFailedEvent} is published, since nobody would receive it.</li>
- * </ul>
- * The failure or the interruption of the agent itself is first handled by
- * {@link AgentLifecycle}, then by the run. A failure while publishing the terminal event
- * itself, typically a cancellation, propagates without another terminal event, and
- * {@link Error}s propagate without hooks nor events.
+ * Delegate for executing a top-level run with lifecycle hooks and events.
+ *
  * <p>
- * Sub agents do not go through this lifecycle, since they have no run of their own, but
- * through {@link AgentLifecycle#nested}.
+ * Invoke {@link RunHook#onRunStart}, initialize the root context, and publish
+ * {@link RunStartedEvent}. Execute the agent through {@link AgentLifecycle}, then invoke
+ * {@link RunHook#onRunCompletion} and publish {@link RunCompletedEvent}.
+ *
+ * <p>
+ * Runtime failures are wrapped in {@link RunException}, reported to failure hooks, and
+ * published as {@link RunFailedEvent}. Agent interruptions are reported to interruption
+ * hooks and published as {@link RunInterruptedEvent}. An interruption thrown by
+ * initialization or a hook is treated as a failure.
+ *
+ * <p>
+ * Cancellation does not publish a failure event. A failure publishing a terminal event
+ * does not produce another terminal event. {@link Error Errors} propagate without
+ * terminal hooks or events.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see RunHook
+ * @see AgentLifecycle#nested
  */
 public final class RunLifecycle {
 
@@ -79,16 +57,12 @@ public final class RunLifecycle {
 	}
 
 	/**
-	 * Execute a top-level run, or one of its resumptions, on its root context.
+	 * Execute a top-level run or resumption on its root context.
 	 * @param context the root context of the run
-	 * @param input the input of the agent, published with the
-	 * {@link AgentLifecycleEvent.AgentStartedEvent}
-	 * @param initialize the initialization of the root context, after the
-	 * {@link RunHook#onRunStart} hooks, so that the attributes of the agent can derive
-	 * their value from the ones set by the features of the run, like the ones of a nested
-	 * agent derive from the attributes of its parent context
-	 * @param body the execution of the agent, returning its output
-	 * @return the result of the run, with the output of the agent
+	 * @param input the agent input, published with the agent start event
+	 * @param initialize context initialization after {@link RunHook#onRunStart}
+	 * @param body the agent execution
+	 * @return the result of the run
 	 * @throws RunException if the run fails
 	 * @throws InteractionRequiredException if the agent requires a human interaction
 	 */

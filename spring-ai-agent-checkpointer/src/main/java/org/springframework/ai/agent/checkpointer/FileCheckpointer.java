@@ -41,24 +41,22 @@ import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunIdentification;
 
 /**
- * A {@link Checkpointer} that writes {@link ResumeState}s as JSON to files in a local
- * directory, one file per run named {@code <sha256(sessionId)>-<sha256(runId)>.json}, so
- * that the ids, which can come from a client, never select a path outside of the
- * directory, and two runs never share a file.
+ * File-based {@link Checkpointer} storing {@link ResumeState} snapshots as JSON.
+ *
  * <p>
- * Each {@link #save(RunIdentification, ResumeState) save} writes a temporary file then
- * moves it over the previous one, so a crash during a save leaves the previous snapshots
- * intact. Saves of the same run are not synchronized, since the attempts of a run are
- * expected to be sequential.
+ * File names are derived from hashed session and run identifiers. Saves replace the
+ * previous file through a temporary file; concurrent saves for the same run are not
+ * supported.
+ *
  * <p>
- * The whole file is re-read and re-parsed on each save, and the file of a run is only
- * {@link #delete(RunIdentification) deleted} once it completes, so it is not meant for
- * production use as-is, at least not without an external way of cleaning the files of
- * runs never completed.
+ * Intended for development use. Snapshot history is read on each save, and files for runs
+ * that never complete require external cleanup.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
+ * @see #save(RunIdentification, ResumeState)
+ * @see #delete(RunIdentification)
  */
 public class FileCheckpointer implements Checkpointer {
 

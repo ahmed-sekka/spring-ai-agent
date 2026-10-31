@@ -32,9 +32,7 @@ import org.springframework.ai.agent.AbstractAgent;
 import org.springframework.ai.agent.AbstractAgentBuilder;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.ExecutionContext;
-import org.springframework.ai.agent.ExecutionContextPropagation;
 import org.springframework.ai.agent.ResumeState;
-import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.conversation.Conversation;
 import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.client.ChatClient;
@@ -51,54 +49,37 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
 /**
- * An {@link Agent} backed by a {@link ChatClient}: one run is one whole client turn, the
- * client's own tool loop and advisors included.
+ * {@link Agent} backed by a {@link ChatClient}, including its tool loop and advisors.
+ *
  * <p>
- * A run appends its input to the {@link ExecutionContext#getConversation() conversation}
- * of its context, sends the whole conversation through the client, then appends the
- * reply. Nested in a graph (see {@code AgentNodes.agent(..)}) with a
- * {@link ExecutionContextPropagation#DELEGATED delegated} or
- * {@link ExecutionContextPropagation#FORKED forked} conversation, the agent thus sees the
- * messages produced by the previous nodes. The default system text of the client acts as
- * the agent instructions: it is sent with each request but not stored in the
- * conversation. Do not configure a memory advisor on the client, since the conversation
- * already carries the history.
+ * Each invocation appends its input to the conversation, sends it through the client, and
+ * appends the reply. The client's default system text supplies the agent instructions. Do
+ * not configure a memory advisor: the conversation already carries the history.
+ *
  * <p>
- * Model calls and tool calls of the client go through the interceptors of the
- * {@link ExecutionContext#getPipeline() pipeline} and publish their events on it. The
- * context is available to the advisors of the client and to the tools, see
- * {@link ExecutionContext#from(Map)}.
+ * Model and tool calls participate in the execution pipeline. Advisors and tools can
+ * obtain the context through {@link ExecutionContext#from(Map)}.
+ *
  * <p>
- * Each completed round of the client's tool loop is appended to the conversation, then
- * reported as a progress of the {@value #TURN} step, which invokes the {@link TurnHook
- * turn hooks} and publishes a {@link TurnProgressedEvent}, so that a durability feature
- * can resume an interrupted turn after its last completed round, at the top level as well
- * as nested in a graph. The per call {@link ChatOptions} of the input prompt are not
- * restored in that case.
+ * Completed tool rounds notify {@link TurnHook turn hooks} and publish
+ * {@link TurnProgressedEvent}. With checkpointing enabled, a resumed turn continues after
+ * its last completed round. This requires the client's tool-loop conversation history to
+ * remain enabled. Per-call {@link ChatOptions} are not restored. Tools that interrupt a
+ * run can obtain the resume value through
+ * {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference)}.
+ *
  * <p>
- * An {@link org.springframework.ai.agent.InteractionRequiredException} thrown by a tool
- * or a {@link org.springframework.ai.agent.tools.ToolCallInterceptor tool call
- * interceptor} interrupts the run. On resume, the turn restarts after its last completed
- * round with a durability feature, from the start otherwise, and the interrupting tool
- * call gets the resume value from
- * {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference)} if the model
- * asks for it again.
- * <p>
- * In both modes, the agent publishes the frames of the response of each model round as
- * {@link org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent ModelFrameEvent}s
- * (with deltas when streaming), and the messages of the turn as {@link MessageEvent}s:
- * the input, the assistant message and tool responses of each tool round, then the reply.
- * When {@link #run(Object, RunIdentification, boolean) streaming}, the tool rounds and
- * the later model rounds, with their interceptors and events, run on Reactor's
- * {@code boundedElastic} threads, while the
- * {@link org.springframework.ai.agent.model.ModelCallInterceptor model call interceptors}
- * still see one aggregated response per model round.
+ * When streaming, later model rounds and tool calls may execute on Reactor threads. Model
+ * interceptors receive aggregated responses; response frames are published as they
+ * arrive.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
  * @param <I> the agent input type
  * @param <O> the agent output type
+ * @see org.springframework.ai.agent.graph.ModelGraphAgent
+ * @see org.springframework.ai.agent.graph.builtins.AgentNodes#agent(String, Agent)
  */
 public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 
@@ -137,14 +118,14 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 	}
 
 	/**
-	 * An agent taking a {@code String} and answering with one.
+	 * Create an agent with {@code String} input and output.
 	 */
 	public static ChatClientAgent<String, String> of(ChatClient chatClient) {
 		return builder(chatClient).build();
 	}
 
 	/**
-	 * An agent taking a {@code String} and answering with an instance of the given type.
+	 * Create an agent with {@code String} input and structured output.
 	 * @see Builder#outputType(Class)
 	 */
 	public static <O> ChatClientAgent<String, O> of(ChatClient chatClient, Class<O> outputType) {
@@ -152,9 +133,9 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 	}
 
 	/**
-	 * A builder for an agent taking a {@code String} and answering with one, see
-	 * {@link Builder#outputType(Class)} for structured answers and
-	 * {@link Builder#promptInput()} for a {@link Prompt} input.
+	 * Create a builder with {@code String} input and output.
+	 * @see Builder#outputType(Class)
+	 * @see Builder#promptInput()
 	 */
 	public static Builder<String, String> builder(ChatClient chatClient) {
 		return new Builder<>(chatClient, String.class, s -> Prompt.builder().content(s).build(), String.class);
@@ -280,9 +261,9 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 		}
 
 		/**
-		 * Answer with an instance of the given type instead of a {@code String},
-		 * converted by the client structured output support, whose JSON schema is
-		 * generated when the agent is built. The rest of the configuration carries over.
+		 * Return a new builder with the given output type, preserving the other settings.
+		 * <p>
+		 * Types other than {@code String} use structured output conversion.
 		 */
 		public <O2> Builder<I, O2> outputType(Class<O2> outputType) {
 			Assert.notNull(outputType, "outputType must not be null");

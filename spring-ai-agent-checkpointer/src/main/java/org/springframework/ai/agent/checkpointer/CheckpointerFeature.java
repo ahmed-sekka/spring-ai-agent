@@ -34,32 +34,23 @@ import org.springframework.ai.graph.Node;
 import org.springframework.util.Assert;
 
 /**
- * {@link Feature} that allows crash recovery of an agent run, persisting snapshots with a
- * {@link Checkpointer}.
+ * {@link Feature} for checkpoint recovery through a {@link Checkpointer}.
+ *
  * <p>
- * A snapshot of the run, made of the conversation and storage of each nesting level and
- * of the name of the step to resume, is saved at each point an agent, top-level or
- * nested, can resume from:
- * <ul>
- * <li>for a {@link org.springframework.ai.agent.graph.GraphAgent GraphAgent}, after each
- * successful {@link #aroundNode node execution}, the step being the name of the
- * node;</li>
- * <li>for a {@link org.springframework.ai.agent.chatclient.ChatClientAgent
- * ChatClientAgent}, at each {@link #onTurnProgress turn progress}, after each round of
- * its tool loop.</li>
- * </ul>
- * When the run {@link #onRunStart starts}, the latest snapshot, if any, is restored so
- * that the agents resume from the persisted step. When the run {@link #onRunCompletion
- * completes}, its snapshots are deleted, so that running it again starts from scratch,
- * while the ones of a failed or interrupted run are kept to resume it.
+ * Saves a {@link ResumeState} after each successful graph node or completed chat client
+ * tool round, including nested execution. Restores the latest snapshot when a run starts
+ * and deletes snapshots on successful completion. Failed and interrupted runs retain
+ * their snapshots for resumption.
+ *
  * <p>
- * The feature must be enabled on the top-level agent of a run: since the {@link RunHook
- * run hooks} of a sub agent are never invoked, it does nothing when enabled on a sub
- * agent only. Only one instance can be enabled on an agent: the run fails otherwise.
+ * Enable exactly one instance on the top-level agent. Enabling this feature only on a
+ * nested agent has no effect.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
+ * @see org.springframework.ai.agent.graph.NodeInterceptor
+ * @see org.springframework.ai.agent.chatclient.TurnHook
  */
 public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInterceptor {
 

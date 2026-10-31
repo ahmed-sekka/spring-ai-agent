@@ -17,36 +17,26 @@
 package org.springframework.ai.agent;
 
 /**
- * An interceptor wrapping a repeated operation of a run, through the interceptor
- * interface of its concern:
- * {@link org.springframework.ai.agent.model.ModelCallInterceptor ModelCallInterceptor},
- * {@link org.springframework.ai.agent.tools.ToolCallInterceptor ToolCallInterceptor},
- * {@link org.springframework.ai.agent.graph.NodeInterceptor NodeInterceptor} or
- * {@link org.springframework.ai.agent.conversation.ConversationInterceptor
- * ConversationInterceptor}. Interceptors are installed by a {@link Feature} with
- * {@link ExecutionPipeline.Builder#installInterceptor(AgentInterceptor)}.
+ * Interceptor for an agent operation, such as a model call, tool call, or graph node.
+ *
  * <p>
- * Each interceptor interface is a functional interface with an
- * {@code R aroundXxx(J jp, arg1, arg2, ...)} method, where the joinpoint {@code J} is a
- * functional interface of type {@code (arg1, arg2, ...) -> R} whose method, typically
- * {@code proceed}, calls the next interceptor and ultimately the intercepted operation.
- * An interceptor can change the arguments, proceed zero, one or several times, and change
- * the result. A custom interceptor interface follows the same pattern, implementing
- * {@link #wrap(Object)} with a {@code default} method delegating to {@code aroundXxx}.
+ * Implementations can change arguments and results, or proceed zero or more times.
+ * {@link #wrap(Object)} connects the interceptor to the next operation in the chain.
+ * Ordering is defined by {@link ExecutionPipeline#intercept(Class, Object)}.
+ *
  * <p>
- * Interceptors run inline, on the thread of the agent, and the exceptions they throw
- * propagate to the caller of the operation. The interceptors of the tool calls and later
- * model rounds of a {@link org.springframework.ai.agent.chatclient.ChatClientAgent
- * ChatClientAgent} run on Reactor threads when streaming, without the
- * {@code ThreadLocal}s of the agent thread. They are chained in the order they were
- * installed, the last one being the outermost, and the ones of the outer agents wrap the
- * ones of a sub agent.
+ * Interceptors run inline and propagate exceptions to the caller. Streaming model and
+ * tool callbacks may run on Reactor threads without the caller's thread-local state.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
  * @param <J> the joinpoint type of the intercepted operation
  * @see ExecutionPipeline#intercept(Class, Object)
+ * @see org.springframework.ai.agent.model.ModelCallInterceptor
+ * @see org.springframework.ai.agent.tools.ToolCallInterceptor
+ * @see org.springframework.ai.agent.graph.NodeInterceptor
+ * @see org.springframework.ai.agent.conversation.ConversationInterceptor
  */
 public interface AgentInterceptor<J> {
 

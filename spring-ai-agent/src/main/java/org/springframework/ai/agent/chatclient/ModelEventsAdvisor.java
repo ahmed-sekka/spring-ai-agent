@@ -45,18 +45,13 @@ import org.springframework.core.Ordered;
 import org.springframework.util.Assert;
 
 /**
- * Advisor added per request by {@link ChatClientAgent}, running each model round of the
- * client through the {@link ModelCallInterceptor}s of the run and publishing the model
- * call events, as a graph based agent does. Ordered just above the terminal model call
- * advisor, so it fires once per model round even inside the tool loop. When an
- * interceptor returns a response without proceeding, the client response is built from
- * it.
+ * Advisor that applies {@link ModelCallInterceptor model interceptors} and publishes
+ * model events for each round of a {@link ChatClientAgent} turn.
+ *
  * <p>
- * A streamed round publishes the frames of its response as {@link ModelFrameEvent}s as
- * they arrive, on the thread subscribing to the round, while the interceptors and the
- * rest of the client chain only see the aggregated response. A round that is not streamed
- * publishes the complete frames of its response. The input messages of the turn, if any,
- * are published as {@link MessageEvent}s once the first round completes.
+ * Runs inside the tool loop. Streamed frames are published as they arrive, while model
+ * interceptors and the advisors calling this one receive the aggregated response. Input
+ * {@link MessageEvent}s are published after the first model round completes.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard

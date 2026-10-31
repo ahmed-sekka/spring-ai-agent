@@ -22,38 +22,26 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.Usage;
 
 /**
- * The result of a run that completed, returned by {@link Agent#result(Object)},
- * {@link Agent#resumeResult(Object, RunIdentification, Object)} and
- * {@link AgentRun#result()}: its output, along with the conversation and the usage of the
- * run.
+ * Result of a completed agent invocation, including its conversation and model usage.
+ *
  * <p>
- * The result of an agent nested in another one, returned by
- * {@link Agent#nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)},
- * is made of the run identification it shares with its parent context, and of the
- * conversation and the usage of its nested context: depending on the
- * {@link ExecutionContextPropagation}, its messages thus include the ones it started
- * from, for instance a copy of the parent conversation.
+ * Messages contain the final conversation, including restored history and any compaction.
+ * Use {@link AgentRun#messages()} for messages emitted during execution. For a nested
+ * invocation, the conversation is derived according to
+ * {@link ExecutionContextPropagation}.
+ *
  * <p>
- * The {@link #usage() usage} is the one of the whole run, kept in its checkpoints: the
- * result of a run resumed from a checkpoint covers what happened before it resumed too.
- * Model calls whose work was lost to a crash, after the last checkpoint, are not counted,
- * nor are the ones of a step interrupted before its checkpoint, since that step runs
- * again when the run resumes.
- * <p>
- * The messages added by the run alone are not part of the result, since they cannot be
- * told from the history of the conversation once the features compacted it: they are
- * published as
- * {@link org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent events}
- * while the run progresses, see {@link AgentRun#messages()}.
+ * Usage covers this invocation and its descendants, including work restored from
+ * checkpoints. Work lost after the last checkpoint is not counted when the run resumes.
  *
  * @author Sebastien Deleuze
  * @param <O> the agent output type
  * @param runId the identification of the run
  * @param output the output of the agent
- * @param messages the messages of the main conversation of the run once it completed,
- * including the ones restored at its start, for instance by the session feature, and as
- * compacted by the features, if any
- * @param usage the usage of the model calls of the run, sub agents included
+ * @param messages the final conversation of this invocation
+ * @param usage the cumulative model usage of this invocation and its descendants
+ * @see Agent#result(Object)
+ * @see AgentRun#result()
  */
 public record AgentRunResult<O>(RunIdentification runId, O output, List<Message> messages, Usage usage) {
 
@@ -62,8 +50,7 @@ public record AgentRunResult<O>(RunIdentification runId, O output, List<Message>
 	}
 
 	/**
-	 * The result of a run completed on the given root or nested context, with the given
-	 * output.
+	 * Create a result from the given context and output.
 	 */
 	static <O> AgentRunResult<O> of(ExecutionContext context, O output) {
 		return new AgentRunResult<>(context.getRunId(), output, context.getConversation().getMessages(),

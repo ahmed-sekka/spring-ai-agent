@@ -44,20 +44,11 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 
 /**
- * Per request advisor running inside the {@link ToolCallingAdvisor} loop, that appends
- * each completed tool round (the assistant message requesting tool calls, then the tool
- * responses) to the {@link ExecutionContext#getConversation() conversation}, publishes
- * its messages as {@link MessageEvent}s, then reports the turn progress to the
- * {@link TurnHook}s and with a {@link TurnProgressedEvent}.
+ * Advisor that records completed tool rounds and reports checkpoint boundaries.
+ *
  * <p>
- * A conversation ending with tool responses is a valid point to resume the turn from:
- * sending it to the model continues the tool loop without executing again the tools of
- * the previous rounds. Requires the conversation history of the
- * {@link ToolCallingAdvisor} to be enabled, which is the default.
- * <p>
- * A round ending the loop, whose tools return their result directly, is not followed by
- * another request: {@link #completeTurn(ChatResponse)} appends it from the response of
- * the turn instead.
+ * Requires {@link ToolCallingAdvisor} conversation history to be enabled. Rounds with
+ * direct-return tools are recorded by {@link #completeTurn(ChatResponse)}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard

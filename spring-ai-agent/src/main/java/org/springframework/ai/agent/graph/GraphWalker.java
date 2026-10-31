@@ -31,14 +31,15 @@ import org.springframework.ai.graph.Node;
 import org.springframework.util.Assert;
 
 /**
- * Executes a {@link Graph} on an {@link ExecutionContext}, node after node, through the
- * {@link NodeInterceptor}s of the run, publishing {@link NodeEvent}s, and resuming from
- * the pending {@link org.springframework.ai.agent.ResumeState resume state} of the
- * context, if any: a {@link NodeResumeState} to resume after a node of this graph, or the
- * state of a node running a nested graph or a sub agent, to resume inside it.
+ * Executor for a {@link Graph} on an {@link ExecutionContext}.
+ *
  * <p>
- * A walker is stateless, hence reusable and thread-safe, while each walk needs its own
- * context.
+ * Node execution passes through {@link NodeInterceptor interceptors} and publishes
+ * {@link NodeEvent events}. A pending {@link NodeResumeState} resumes after a completed
+ * node; a parent resume state continues within a nested graph or agent.
+ *
+ * <p>
+ * Instances are stateless and thread-safe. Each walk requires its own context.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze

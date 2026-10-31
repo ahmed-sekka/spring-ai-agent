@@ -17,36 +17,24 @@
 package org.springframework.ai.agent;
 
 /**
- * A feature that can be enabled on an {@link Agent}, installing hooks, listeners and
- * interceptors in the {@link ExecutionPipeline} of the agent:
- * <ul>
- * <li>{@link AgentHook hooks} run inline at the execution boundaries of a run, like its
- * start or the completion of an agent, with access to the {@link ExecutionContext}: use
- * them to set up, inspect or clean up the context;</li>
- * <li>{@link AgentListener listeners} are notified asynchronously of the events of a run,
- * with the events only: use them to observe the run, for logging, tracing, metrics or
- * user interfaces, without being able to affect it;</li>
- * <li>{@link AgentInterceptor interceptors} run inline around a repeated operation, like
- * a model or tool call: use them to change its arguments or result, retry it or skip
- * it.</li>
- * </ul>
+ * Extension that installs hooks, listeners, and interceptors on an agent.
+ *
  * <p>
- * A feature can implement the hook, listener and interceptor interfaces it needs, like
- * {@link RunHook} or {@link RunListener}, and install itself, or install separate
- * instances, for instance created with
- * {@link AgentListener#of(Class, java.util.function.Consumer)}. Being a functional
- * interface, a lambda can be used as a feature:
- * {@code enable(features -> features.installListener(...).installInterceptor(...))}. A
- * single hook, listener or interceptor can rather be enabled with the {@code hook(..)},
- * {@code listener(..)} and {@code interceptor(..)} shortcuts of the agent builders.
+ * {@link AgentHook Hooks} participate at execution boundaries, {@link AgentInterceptor
+ * interceptors} wrap operations, and {@link AgentListener listeners} observe events
+ * asynchronously.
+ *
  * <p>
- * When an agent runs nested inside another one, its features apply on top of the ones of
- * the outer agent for the duration of its invocation, except its {@link RunHook run
- * hooks}.
+ * Implementations may install themselves or separate callback instances through
+ * {@link #install(ExecutionPipeline.Builder)}. For a single callback, use the
+ * {@link AbstractAgentBuilder#hook(AgentHook) hook},
+ * {@link AbstractAgentBuilder#listener(AgentListener) listener}, or
+ * {@link AbstractAgentBuilder#interceptor(AgentInterceptor) interceptor} builder method.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see AbstractAgentBuilder#enable(Feature)
  */
 @FunctionalInterface
 public interface Feature {

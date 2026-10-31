@@ -36,26 +36,22 @@ import org.springframework.ai.session.compaction.CompactionTrigger;
 import org.springframework.util.Assert;
 
 /**
- * A {@link Feature} keeping the main {@link Conversation} of each run in a
- * {@link SessionService}, keyed by the {@link RunIdentification#sessionId() session id}
- * of the run: a new run on the same session continues the conversation of the previous
- * ones.
- * <ul>
- * <li>When a run starts, the conversation is restored from the active events of the
- * session, or the session is created for the configured user with the messages the
- * conversation already has, if any.</li>
- * <li>Each update of the conversation, which must only append messages, appends the new
- * messages to the session. If compaction is configured, the session is then compacted and
- * the conversation becomes its active window.</li>
- * </ul>
- * Only the main conversation of a run, shared by its subgraphs, is kept in the session,
- * see {@link ConversationInterceptor}. The instructions of the agents are sent with each
- * model call rather than stored in the conversation, so they are not kept in the session
- * either.
+ * {@link Feature} that persists the main {@link Conversation} in a
+ * {@link SessionService}.
+ *
+ * <p>
+ * Runs with the same {@link RunIdentification#sessionId() session identifier} continue
+ * the conversation. Restores or creates the session at run start, then persists appended
+ * messages and applies configured compaction after each update.
+ *
+ * <p>
+ * Conversation updates must be append-only. Nested private conversations and agent system
+ * instructions are not persisted.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
+ * @see ConversationInterceptor
  */
 public class SessionFeature implements Feature, RunHook, ConversationInterceptor {
 
