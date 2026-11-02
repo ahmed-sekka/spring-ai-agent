@@ -32,8 +32,8 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionService;
-import org.springframework.ai.session.compaction.SlidingWindowCompactionStrategy;
 import org.springframework.ai.session.compaction.TurnCountTrigger;
+import org.springframework.ai.session.compaction.WindowCompactionStrategy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -44,9 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  * <li><b>Continuity without an advisor.</b> A graph based agent whose conversation is
  * kept in a {@link SessionService}: a second run with the same session id continues the
- * first, with nothing on the model side doing the remembering. The session belongs to the
- * user the feature is configured with, is created by the first run, and is compacted
- * after each update.</li>
+ * first, with nothing on the model side doing the remembering. The session is created by
+ * the first run, and is compacted after each update.</li>
  * <li><b>A {@link ChatClientAgent} continuing a session</b> with no memory advisor: its
  * turn sends the conversation restored from the session, and appends the exchange to
  * it.</li>
@@ -69,12 +68,11 @@ class ConversationMemoryTests {
 			.reply("You did not mention any city");
 		// Compaction keeps the last turn once a session holds more than one
 		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
-			.enable(new SessionFeature(this.sessions, "alice", new TurnCountTrigger(1),
-					SlidingWindowCompactionStrategy.builder().maxEvents(2).build()))
+			.enable(new SessionFeature(this.sessions, new TurnCountTrigger(1),
+					WindowCompactionStrategy.builder().lastTurns(1).build()))
 			.build();
 
 		agent.result("I am planning a trip to Paris in October.", RunIdentification.forSession("trip-1"));
-		assertThat(this.sessions.findById("trip-1").userId()).isEqualTo("alice");
 
 		// Same session, a new run: the conversation continues
 		assertThat(agent.result("Which city and month did I mention?", RunIdentification.forSession("trip-1")).output())
@@ -96,7 +94,7 @@ class ConversationMemoryTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Nice to meet you, Alice")
 			.reply("Your name is Alice");
 		Agent<String, String> agent = ChatClientAgent.builder(ChatClient.create(chatModel))
-			.enable(new SessionFeature(this.sessions, "alice"))
+			.enable(new SessionFeature(this.sessions))
 			.build();
 
 		agent.result("My name is Alice. Remember it.", RunIdentification.forSession("chat-1"));
@@ -107,7 +105,6 @@ class ConversationMemoryTests {
 				"Nice to meet you, Alice", "What is my name?");
 		assertThat(texts(this.sessions.getActiveMessages("chat-1"))).containsExactly("My name is Alice. Remember it.",
 				"Nice to meet you, Alice", "What is my name?", "Your name is Alice");
-		assertThat(this.sessions.findById("chat-1").userId()).isEqualTo("alice");
 	}
 
 	private static List<String> texts(List<Message> messages) {

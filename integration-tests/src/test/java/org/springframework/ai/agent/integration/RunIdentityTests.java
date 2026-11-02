@@ -132,7 +132,7 @@ class RunIdentityTests {
 			.outputType(String.class)
 			.build(g -> g.edge(g.start, note).edge(note, reply).edge(reply, publish).edge(publish, g.end));
 		return GraphAgent.builder(graph)
-			.enable(new SessionFeature(this.sessions, "alice"))
+			.enable(new SessionFeature(this.sessions))
 			.enable(new CheckpointerFeature())
 			.build();
 	}

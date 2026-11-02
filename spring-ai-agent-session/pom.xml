@@ -38,9 +38,8 @@
 		</dependency>
 
 		<dependency>
-			<groupId>org.springaicommunity</groupId>
+			<groupId>org.springframework.ai</groupId>
 			<artifactId>spring-ai-session</artifactId>
-			<version>${spring-ai-session.version}</version>
 		</dependency>
 
 		<!-- Test -->

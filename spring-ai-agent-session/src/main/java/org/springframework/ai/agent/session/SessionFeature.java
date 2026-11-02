@@ -29,7 +29,6 @@ import org.springframework.ai.agent.conversation.Conversation;
 import org.springframework.ai.agent.conversation.ConversationInterceptor;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.CreateSessionRequest;
-import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.compaction.CompactionStrategy;
 import org.springframework.ai.session.compaction.CompactionTrigger;
@@ -57,37 +56,29 @@ public class SessionFeature implements Feature, RunHook, ConversationInterceptor
 
 	private final SessionService sessionService;
 
-	private final String userId;
-
 	private final @Nullable CompactionTrigger trigger;
 
 	private final @Nullable CompactionStrategy strategy;
 
 	/**
-	 * Keep conversations in the given service, in sessions owned by {@code userId},
-	 * without compaction.
+	 * Keep conversations in the given service, without compaction.
 	 */
-	public SessionFeature(SessionService sessionService, String userId) {
+	public SessionFeature(SessionService sessionService) {
 		Assert.notNull(sessionService, "sessionService must not be null");
-		Assert.hasText(userId, "userId must not be empty");
 		this.sessionService = sessionService;
-		this.userId = userId;
 		this.trigger = null;
 		this.strategy = null;
 	}
 
 	/**
-	 * Keep conversations in the given service, in sessions owned by {@code userId},
-	 * compacted with {@code strategy} after each update when {@code trigger} says so.
+	 * Keep conversations in the given service, compacted with {@code strategy} after each
+	 * update when {@code trigger} says so.
 	 */
-	public SessionFeature(SessionService sessionService, String userId, CompactionTrigger trigger,
-			CompactionStrategy strategy) {
+	public SessionFeature(SessionService sessionService, CompactionTrigger trigger, CompactionStrategy strategy) {
 		Assert.notNull(sessionService, "sessionService must not be null");
-		Assert.hasText(userId, "userId must not be empty");
 		Assert.notNull(trigger, "trigger must not be null");
 		Assert.notNull(strategy, "strategy must not be null");
 		this.sessionService = sessionService;
-		this.userId = userId;
 		this.trigger = trigger;
 		this.strategy = strategy;
 	}
@@ -107,12 +98,10 @@ public class SessionFeature implements Feature, RunHook, ConversationInterceptor
 		if (this.trigger == null || this.strategy == null) {
 			return jp.proceed(oldMessages, newMessages, runId);
 		}
-		List<Message> compacted = this.sessionService.compact(sessionId, this.trigger, this.strategy)
-			.compactedEvents()
-			.stream()
-			.map(SessionEvent::getMessage)
-			.toList();
-		return jp.proceed(oldMessages, compacted, runId);
+		if (this.sessionService.compact(sessionId, this.trigger, this.strategy).isUnchanged()) {
+			return jp.proceed(oldMessages, newMessages, runId);
+		}
+		return jp.proceed(oldMessages, this.sessionService.getActiveMessages(sessionId), runId);
 	}
 
 	@Override
@@ -120,7 +109,7 @@ public class SessionFeature implements Feature, RunHook, ConversationInterceptor
 		Conversation conversation = context.getConversation();
 		String sessionId = context.getRunId().sessionId();
 		if (this.sessionService.findById(sessionId) == null) {
-			this.sessionService.create(CreateSessionRequest.builder().id(sessionId).userId(this.userId).build());
+			this.sessionService.create(CreateSessionRequest.builder().id(sessionId).build());
 			conversation.getMessages().forEach(message -> this.sessionService.appendMessage(sessionId, message));
 		}
 		else {

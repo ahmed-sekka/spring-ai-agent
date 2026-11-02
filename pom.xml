@@ -53,11 +53,10 @@
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
 		<!-- Dependencies -->
-		<spring-ai.version>2.1.0-M1</spring-ai.version>
+		<spring-ai.version>2.1.0-RC1</spring-ai.version>
 		<spring-boot.version>4.2.0-M2</spring-boot.version>
 		<!-- Aligned with the version managed by the Spring Boot BOM -->
 		<kotlin.version>2.4.20</kotlin.version>
-		<spring-ai-session.version>0.10.0</spring-ai-session.version>
 		<stream-source.version>0.1.0-SNAPSHOT</stream-source.version>
 
 		<!-- Build plugins -->

@@ -79,9 +79,7 @@ class SessionFeatureTests {
 				.transformingEdge(pack, ask, text -> "In one sentence, where am I going?")
 				.edge(ask, conversation)
 				.edge(conversation, g.end));
-		Agent<String, String> parent = GraphAgent.builder(graph)
-			.enable(new SessionFeature(this.sessions, "alice"))
-			.build();
+		Agent<String, String> parent = GraphAgent.builder(graph).enable(new SessionFeature(this.sessions)).build();
 
 		// The parent only sees its own messages at the end
 		assertThat(parent
@@ -102,7 +100,7 @@ class SessionFeatureTests {
 	void resultOfARunContinuingASessionHasItsHistory() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Paris is lovely").reply("Pack an umbrella");
 		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
-			.enable(new SessionFeature(this.sessions, "alice"))
+			.enable(new SessionFeature(this.sessions))
 			.build();
 		agent.result("I am going to Paris", RunIdentification.forSession("trip-1"));
 
