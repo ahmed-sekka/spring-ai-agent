@@ -22,7 +22,8 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.retry.RetryTemplate;
 
 /**
- * An agent that accepts an input of type {@code I} and produces an output of type {@code O}.
+ * An agent that accepts an input of type {@code I} and produces an output of type
+ * {@code O}.
  *
  * <p>
  * Use {@link #result(Object)} for a blocking invocation or {@link #run(Object)} for an
