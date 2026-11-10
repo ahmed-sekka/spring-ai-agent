@@ -178,7 +178,8 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * Return the input this run was started with.
+	 * Return the input this run was started with, retained from the original run when
+	 * {@link #resume(Object) resumed}.
 	 */
 	public I getInput() {
 		return this.input;
@@ -287,12 +288,14 @@ public final class AgentRun<I, O> implements AutoCloseable {
 
 	/**
 	 * Resume this run, once it ended with a {@link RunInterruptedEvent}, as a new run
-	 * with the same identification and input, streamed like this one.
+	 * with the same identification and input, streamed like this one, from the step that
+	 * interrupted it, see {@link Agent#resumeResult(RunIdentification, Object)}.
 	 * @param value the value expected to resume, as described by the
 	 * {@link RunInterruptedEvent#payload() payload} of the interruption
 	 * @return the new run
 	 * @throws IllegalStateException if this run did not end with an interruption, or did
-	 * not end yet
+	 * not end yet, or if the agent has no feature making runs
+	 * {@link ExecutionPipeline.Builder#resumable() resumable}
 	 */
 	public <R> AgentRun<I, O> resume(R value) {
 		Assert.state(this.interruption != null,

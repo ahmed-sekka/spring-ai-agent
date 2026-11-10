@@ -16,12 +16,16 @@
 
 package org.springframework.ai.agent;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.agent.AgentLifecycleEvent.AgentCompletedEvent;
 import org.springframework.ai.agent.AgentLifecycleEvent.AgentFailedEvent;
 import org.springframework.ai.agent.AgentLifecycleEvent.AgentInterruptedEvent;
+import org.springframework.ai.agent.AgentLifecycleEvent.AgentResumedEvent;
 import org.springframework.ai.agent.AgentLifecycleEvent.AgentStartedEvent;
 import org.springframework.util.Assert;
 
@@ -29,8 +33,9 @@ import org.springframework.util.Assert;
  * Delegate for invoking an agent with lifecycle hooks and events.
  *
  * <p>
- * Invoke {@link AgentLifecycleHook#onAgentStart} before {@link AgentStartedEvent}, then
- * execute the agent, complete nested propagation, and invoke
+ * Invoke {@link AgentLifecycleHook#onAgentStart} before {@link AgentStartedEvent} or,
+ * when a resume state is pending, {@link AgentResumedEvent}. Then execute or resume the
+ * agent, complete nested propagation, and invoke
  * {@link AgentLifecycleHook#onAgentCompletion} before {@link AgentCompletedEvent}.
  *
  * <p>
@@ -58,17 +63,21 @@ public final class AgentLifecycle {
 	 * Invoke an agent on its context, already initialized, with its lifecycle hooks and
 	 * events around its execution.
 	 * @param context the context of the agent, root or nested
-	 * @param input the input of the agent, published with the {@link AgentStartedEvent}
+	 * @param input the input of the agent, published with the {@link AgentStartedEvent},
+	 * {@code null} when resuming
 	 * @param body the execution of the agent, returning its output
 	 * @return the output of the agent
 	 * @throws InteractionRequiredException if the agent requires a human interaction
 	 */
-	public static <O> O invoke(ExecutionContext context, Object input, Function<ExecutionContext, O> body) {
+	public static <O> O invoke(ExecutionContext context, @Nullable Object input, Function<ExecutionContext, O> body) {
 		ExecutionPipeline pipeline = context.getPipeline();
 		LifecycleHooks<AgentLifecycleHook> hooks = new LifecycleHooks<>(pipeline, AgentLifecycleHook.class);
+		// Before the hooks, which could restore it
+		boolean resuming = context.hasResumeState();
 		try {
 			hooks.start(noInterruption(context, hook -> hook.onAgentStart(context)));
-			pipeline.publish(new AgentStartedEvent(context.getPath(), input));
+			pipeline.publish(resuming ? new AgentResumedEvent(context.getPath())
+					: new AgentStartedEvent(context.getPath(), Objects.requireNonNull(input)));
 		}
 		catch (RuntimeException ex) {
 			throw fail(context, hooks, ex);
@@ -103,7 +112,7 @@ public final class AgentLifecycle {
 	 * @param contextFactory creates and initializes the nested context with
 	 * {@link ExecutionContext#nested(ExecutionContext, ExecutionPipeline, String, ExecutionContextPropagation)}
 	 * or a variant, given the pipeline bound to the invocation
-	 * @param input the input of the agent
+	 * @param input the input of the agent, ignored when resuming
 	 * @param body the execution of the agent, returning its output
 	 * @return the result of the agent, made of its output and of the conversation and
 	 * usage of its nested context

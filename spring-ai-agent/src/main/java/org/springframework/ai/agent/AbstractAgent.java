@@ -30,9 +30,10 @@ import org.springframework.util.Assert;
  * Base class for {@link Agent} implementations with run and agent lifecycle support.
  *
  * <p>
- * Subclasses implement {@link #execute(Object, ExecutionContext)}, shared by blocking,
- * streamed, resumed, and nested invocations. Context creation may be overridden to
- * provide additional capabilities.
+ * Subclasses implement {@link #execute(Object, ExecutionContext)} and, to support
+ * resuming, {@link #resume(ExecutionContext)}. Both methods update the conversation,
+ * publish events through the pipeline, and honor {@link ExecutionContext#isStreaming()}.
+ * Context creation may be overridden to provide additional capabilities.
  *
  * @author Sebastien Deleuze
  * @param <I> the agent input type
@@ -117,7 +118,8 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 
 	@Override
 	public AgentRun<I, O> run(I input, RunIdentification runIdentification, boolean streaming) {
-		return startRun(input, runIdentification, null, streaming);
+		return startRun(input, runIdentification, streaming,
+				(runPipeline, modelStreaming) -> doInvoke(input, runIdentification, null, runPipeline, modelStreaming));
 	}
 
 	@Override
@@ -127,12 +129,13 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 			ExecutionContext context = createNestedContext(parentContext, agentPipeline, name, propagation);
 			context.setAttributes(this.attributes);
 			return context;
-		}, input, context -> execute(input, context));
+		}, input, context -> executeOrResume(input, context));
 	}
 
 	@Override
-	public <R> AgentRunResult<O> resumeResult(I input, RunIdentification runId, R value) {
-		return invokeObserved(input, runId, value);
+	public <R> AgentRunResult<O> resumeResult(RunIdentification runId, R value) {
+		this.pipeline.assertResumable(runId);
+		return invokeObserved(null, runId, value);
 	}
 
 	/**
@@ -141,16 +144,26 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * Implementations update the {@link ExecutionContext#getConversation() conversation}
 	 * and publish events through the {@link ExecutionContext#getPipeline() pipeline}.
 	 * Model calls should honor {@link ExecutionContext#isStreaming()}.
-	 * <p>
-	 * Resumable implementations restore the
-	 * {@link ExecutionContext#restoreResumeState(Class) pending state} and consume the
-	 * {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference) resume
-	 * value} when continuing after an {@link InteractionRequiredException}.
 	 * @param input the agent input
 	 * @param context the execution context
 	 * @return the agent output
 	 */
 	protected abstract O execute(I input, ExecutionContext context);
+
+	/**
+	 * Resume the agent, without input, from the resume state pending on the given
+	 * context, see {@link ExecutionContext#restoreResumeState(Class)}. Throws an
+	 * {@link IllegalStateException} by default.
+	 * <p>
+	 * Consume the {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference)
+	 * resume value} when continuing after an {@link InteractionRequiredException}.
+	 * @param context the execution context
+	 * @return the agent output
+	 */
+	protected O resume(ExecutionContext context) {
+		throw new IllegalStateException("Agent " + (this.name != null ? "'" + this.name + "' " : "")
+				+ "cannot resume from its resume state at '" + context.getPath() + "'");
+	}
 
 	/**
 	 * Create the context of a top-level run, a plain
@@ -172,24 +185,53 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 		return ExecutionContext.nested(parentContext, pipeline, name, propagation);
 	}
 
-	private <R> AgentRun<I, O> startRun(I input, RunIdentification runIdentification, @Nullable R value,
-			boolean streaming) {
-		return AgentRun.start(resumeValue -> startRun(input, runIdentification, resumeValue, streaming),
-				runIdentification, input, streaming, this.pipeline, (runPipeline, modelStreaming) -> doInvoke(input,
-						runIdentification, value, runPipeline, modelStreaming));
+	/**
+	 * Start the run resuming an interrupted one with the given value, without input,
+	 * which is only retained for {@link AgentRun#getInput()}.
+	 */
+	private AgentRun<I, O> resumeRun(I input, RunIdentification runIdentification, boolean streaming, Object value) {
+		this.pipeline.assertResumable(runIdentification);
+		return startRun(input, runIdentification, streaming,
+				(runPipeline, modelStreaming) -> doInvoke(null, runIdentification, value, runPipeline, modelStreaming));
 	}
 
-	private <R> AgentRunResult<O> invokeObserved(I input, RunIdentification runIdentification, @Nullable R value) {
+	/**
+	 * Start a run executing the given body, and resumed with {@link #resumeRun} once
+	 * interrupted.
+	 */
+	private AgentRun<I, O> startRun(I input, RunIdentification runIdentification, boolean streaming,
+			AgentRun.Body<O> body) {
+		return AgentRun.start(value -> resumeRun(input, runIdentification, streaming, value), runIdentification, input,
+				streaming, this.pipeline, body);
+	}
+
+	private AgentRunResult<O> invokeObserved(@Nullable I input, RunIdentification runIdentification,
+			@Nullable Object value) {
 		return this.pipeline
 			.withListeners(runPipeline -> doInvoke(input, runIdentification, value, runPipeline, false));
 	}
 
-	private <R> AgentRunResult<O> doInvoke(I input, RunIdentification runIdentification, @Nullable R value,
+	private AgentRunResult<O> doInvoke(@Nullable I input, RunIdentification runIdentification, @Nullable Object value,
 			ExecutionPipeline runPipeline, boolean streaming) {
 		return RunLifecycle.execute(createRootContext(runIdentification, runPipeline, streaming), input, context -> {
+			// Without input, the run resumes from the state restored by the features
+			Assert.state(input != null || context.hasResumeState(),
+					() -> "Run " + runIdentification + " has nothing to resume");
 			context.setResumeValue(value);
 			context.setAttributes(this.attributes);
-		}, context -> execute(input, context));
+		}, context -> executeOrResume(input, context));
+	}
+
+	/**
+	 * Resume the agent if a resume state is pending, execute it otherwise.
+	 */
+	private O executeOrResume(@Nullable I input, ExecutionContext context) {
+		if (context.hasResumeState()) {
+			return resume(context);
+		}
+		// Guaranteed by doInvoke for a root context, always set for a nested one
+		Assert.state(input != null, "No input");
+		return execute(input, context);
 	}
 
 }
