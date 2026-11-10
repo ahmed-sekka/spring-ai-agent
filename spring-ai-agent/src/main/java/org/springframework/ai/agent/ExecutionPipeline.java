@@ -161,8 +161,8 @@ public final class ExecutionPipeline {
 	}
 
 	/**
-	 * Assert that the given run can be resumed, which requires an installed feature,
-	 * like {@code CheckpointerFeature}, to have called {@link Builder#resumable()}.
+	 * Assert that the given run can be resumed, which requires an installed feature, like
+	 * {@code CheckpointerFeature}, to have called {@link Builder#resumable()}.
 	 * @param runId the identification of the run to resume
 	 * @throws IllegalStateException if no installed feature supports resuming runs
 	 */
