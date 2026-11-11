@@ -111,8 +111,13 @@ class ChatModelFramesTests {
 		List<ChatModelFrame> frames = frames(
 				response(StreamingParts.partial(
 						ToolCallPart.of(new AssistantMessage.ToolCall("1", "function", "getWeather", "{\"city\"")), 0)),
-				response(StreamingParts
-					.partial(ToolCallPart.of(new AssistantMessage.ToolCall("", "", "", ":\"Paris\"}")), 0)));
+				response(StreamingParts.partial(
+						ToolCallPart.of(new AssistantMessage.ToolCall("1", "function", "getWeather", ":\"Paris\"}")),
+						0)),
+				response(StreamingParts.complete(
+						ToolCallPart
+							.of(new AssistantMessage.ToolCall("1", "function", "getWeather", "{\"city\":\"Paris\"}")),
+						0)));
 
 		assertThat(frames).hasSize(2);
 		assertThat(frames.get(0)).isEqualTo(new ToolCallComplete(

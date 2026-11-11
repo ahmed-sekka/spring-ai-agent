@@ -99,7 +99,9 @@ public final class ChatModelFrames {
 	 * Return the complete frames of a whole response, typically a non-streamed one: a
 	 * {@link TextComplete}, a {@link ReasoningComplete} or a {@link ToolCallComplete} for
 	 * each text, reasoning or tool call part with content, in the order of the parts,
-	 * then an {@link End} holding the response.
+	 * then an {@link End} holding the response. A tool-call argument delta, a
+	 * {@link ToolCallPart} marked {@link StreamingParts#isPartial(MessagePart) partial},
+	 * is not a tool call and is skipped.
 	 * @param response the whole response
 	 * @return the frames of the response
 	 */
@@ -226,7 +228,7 @@ public final class ChatModelFrames {
 		if (part instanceof ReasoningPart reasoning && hasContent(reasoning)) {
 			return new ReasoningComplete(reasoning.text(), reasoning.summary());
 		}
-		if (part instanceof ToolCallPart toolCall) {
+		if (part instanceof ToolCallPart toolCall && !StreamingParts.isPartial(toolCall)) {
 			return new ToolCallComplete(toolCall.toolCall());
 		}
 		return null;
