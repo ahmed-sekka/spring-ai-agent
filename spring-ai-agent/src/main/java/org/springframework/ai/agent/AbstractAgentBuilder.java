@@ -33,7 +33,7 @@ import org.springframework.util.Assert;
  */
 public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 
-	private final ExecutionPipeline.Builder features;
+	private final ExecutionPipeline.Builder pipelineBuilder;
 
 	private final Map<AttributeKey<?>, Function<ExecutionContext, ?>> attributes;
 
@@ -42,7 +42,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	private @Nullable String description;
 
 	protected AbstractAgentBuilder() {
-		this.features = ExecutionPipeline.builder();
+		this.pipelineBuilder = ExecutionPipeline.builder();
 		this.attributes = new LinkedHashMap<>();
 	}
 
@@ -51,7 +51,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	 * {@code other}, typically to change its type parameters.
 	 */
 	protected AbstractAgentBuilder(AbstractAgentBuilder<?> other) {
-		this.features = other.features.copy();
+		this.pipelineBuilder = other.pipelineBuilder.copy();
 		this.attributes = new LinkedHashMap<>(other.attributes);
 		this.name = other.name;
 		this.description = other.description;
@@ -93,7 +93,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	 * hooks, when nested.
 	 */
 	public B enable(Feature feature) {
-		this.features.add(feature);
+		feature.install(this.pipelineBuilder);
 		return self();
 	}
 
@@ -101,7 +101,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	 * Install a hook, invoked inline.
 	 */
 	public B hook(AgentHook hook) {
-		this.features.installHook(hook);
+		this.pipelineBuilder.installHook(hook);
 		return self();
 	}
 
@@ -109,7 +109,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	 * Install a listener, notified asynchronously.
 	 */
 	public B listener(AgentListener<?> listener) {
-		this.features.installListener(listener);
+		this.pipelineBuilder.installListener(listener);
 		return self();
 	}
 
@@ -117,7 +117,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	 * Install an interceptor, invoked inline.
 	 */
 	public B interceptor(AgentInterceptor<?> interceptor) {
-		this.features.installInterceptor(interceptor);
+		this.pipelineBuilder.installInterceptor(interceptor);
 		return self();
 	}
 
@@ -146,7 +146,7 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	 * Build the pipeline of the enabled features.
 	 */
 	protected ExecutionPipeline buildPipeline() {
-		return this.features.build();
+		return this.pipelineBuilder.build();
 	}
 
 	/**

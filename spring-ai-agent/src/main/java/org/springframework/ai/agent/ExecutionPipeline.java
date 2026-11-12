@@ -280,15 +280,6 @@ public final class ExecutionPipeline {
 		}
 
 		/**
-		 * Add a feature, which installs its hooks, listeners and interceptors.
-		 */
-		public Builder add(Feature feature) {
-			Assert.notNull(feature, "feature must not be null");
-			feature.install(this);
-			return this;
-		}
-
-		/**
 		 * Make interrupted runs resumable, with
 		 * {@link Agent#resumeResult(RunIdentification, Object)} or
 		 * {@link AgentRun#resume(Object)}. To be called by a feature, like

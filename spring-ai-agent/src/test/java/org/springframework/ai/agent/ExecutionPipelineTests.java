@@ -23,6 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
 
+import org.springframework.ai.agent.ExecutionPipeline.Builder;
 import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
 import org.springframework.ai.agent.RunEvent.RunFailedEvent;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
@@ -462,10 +463,12 @@ class ExecutionPipelineTests {
 
 		};
 		Feature feature = features -> features.installListener(stepListener).installListener(runListener);
+		Builder builder = ExecutionPipeline.builder();
+		feature.install(builder);
 
 		// The events are given to all the listeners one after the other
-		publish(ExecutionPipeline.builder().add(feature).build(), new RunStartedEvent("", RunIdentification.random()),
-				new StepStartedEvent("", "fetch"), new StepDoneEvent("", "fetch"));
+		publish(builder.build(), new RunStartedEvent("", RunIdentification.random()), new StepStartedEvent("", "fetch"),
+				new StepDoneEvent("", "fetch"));
 
 		assertThat(received).containsExactly("run started", "step started fetch", "step done fetch");
 	}
@@ -503,12 +506,13 @@ class ExecutionPipelineTests {
 			return result;
 		};
 		NodeListenerFeature both = new NodeListenerFeature();
-		ExecutionPipeline pipeline = ExecutionPipeline.builder()
-			.add(f -> f.installListener(runListener).installListener(nodeListener))
-			.add(f -> f.installInterceptor(first))
-			.add(f -> f.installInterceptor(second))
-			.add(both)
-			.build();
+		Feature f1 = f -> f.installListener(runListener).installListener(nodeListener);
+		Feature f2 = f -> f.installInterceptor(first);
+		Feature f3 = f -> f.installInterceptor(second);
+
+		Builder pipelineBuilder = ExecutionPipeline.builder();
+		List.of(f1, f2, f3, both).forEach(f -> f.install(pipelineBuilder));
+		ExecutionPipeline pipeline = pipelineBuilder.build();
 
 		AgentEvent runStarted = new RunStartedEvent("", RunIdentification.random());
 		publish(pipeline, runStarted, new NodeStartedEvent("", "node", "input"));
@@ -528,8 +532,12 @@ class ExecutionPipelineTests {
 		publish(pipeline.mutate().installListener(runListener).build(), runStarted);
 		assertThat(notified).containsExactly("run", "run");
 		assertThat(pipeline.isEmpty()).isFalse();
-		assertThat(ExecutionPipeline.builder().add(f -> {
-		}).build()).isSameAs(ExecutionPipeline.NONE);
+
+		Feature featureThatInstallsNothing = p -> {
+		};
+		Builder builder = ExecutionPipeline.builder();
+		featureThatInstallsNothing.install(builder);
+		assertThat(builder.build()).isSameAs(ExecutionPipeline.NONE);
 	}
 
 	@Test
