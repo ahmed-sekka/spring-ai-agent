@@ -531,7 +531,6 @@ class ExecutionPipelineTests {
 		notified.clear();
 		publish(pipeline.mutate().installListener(runListener).build(), runStarted);
 		assertThat(notified).containsExactly("run", "run");
-		assertThat(pipeline.isEmpty()).isFalse();
 
 		Feature featureThatInstallsNothing = p -> {
 		};

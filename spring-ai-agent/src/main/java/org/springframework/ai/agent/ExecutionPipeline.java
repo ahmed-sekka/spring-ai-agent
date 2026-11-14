@@ -172,13 +172,6 @@ public final class ExecutionPipeline {
 	}
 
 	/**
-	 * Whether there are no hooks, no listeners and no interceptors.
-	 */
-	boolean isEmpty() {
-		return this.hooks.isEmpty() && this.listeners.isEmpty() && this.interceptors.isEmpty();
-	}
-
-	/**
 	 * Execute the body on the caller's thread with a pipeline bound to its listeners.
 	 * <p>
 	 * Wait for listeners to finish before returning or propagating a failure.

@@ -418,7 +418,6 @@ class RunLifecycleTests {
 		pipeline.mutate().build().invokeHooks(RunHook.class, invoked::add);
 
 		assertThat(invoked).containsExactly(hook, hook, hook);
-		assertThat(pipeline.isEmpty()).isFalse();
 	}
 
 	private static String nested(ExecutionContext context) {
