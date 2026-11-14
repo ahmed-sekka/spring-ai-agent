@@ -113,7 +113,7 @@ class RunIdentityTests {
 			.action((text, ctx) -> {
 				int seen = ctx.getConversation().getMessages().size();
 				String answer = "reply #" + this.replies.incrementAndGet() + " after " + seen + " message(s)";
-				ctx.getConversation().appendMessages(List.of(new AssistantMessage(answer)));
+				ctx.getConversation().appendMessages(ctx, List.of(new AssistantMessage(answer)));
 				return answer;
 			})
 			.build();

@@ -33,6 +33,7 @@ import org.springframework.ai.agent.RunEvent.RunStartedEvent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
@@ -119,19 +120,20 @@ class AgentLifecycleTests {
 
 	@Test
 	void onlyTheContextsOfSubAgentsHaveTheirOwnConversation() {
-		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext root = TestContexts.root();
 		ExecutionContext subgraph = root.nested("part");
-		ExecutionContext subAgent = ExecutionContext.nested(subgraph, ExecutionPipeline.NONE, "inner",
-				ExecutionContextPropagation.DELEGATED);
+		ExecutionContext subAgent = TestContexts.nested(subgraph, "inner", ExecutionContextPropagation.DELEGATED);
 		ExecutionContext subAgentSubgraph = subAgent.nested("part");
+
+		subgraph.getConversation().appendMessages(subgraph, List.of(new UserMessage("outer")));
+		subAgentSubgraph.getConversation().appendMessages(subAgentSubgraph, List.of(new UserMessage("inner")));
 
 		assertThat(root.getParent()).isNull();
 		assertThat(subgraph.getParent()).isSameAs(root);
-		assertThat(subgraph.getConversation()).isSameAs(root.getConversation());
+		assertThat(root.getConversation().getMessages()).extracting(Message::getText).containsExactly("outer");
 		assertThat(subAgent.getParent()).isSameAs(subgraph);
-		assertThat(subAgent.getConversation()).isNotSameAs(subgraph.getConversation());
+		assertThat(subAgent.getConversation().getMessages()).extracting(Message::getText).containsExactly("inner");
 		assertThat(subAgentSubgraph.getParent()).isSameAs(subAgent);
-		assertThat(subAgentSubgraph.getConversation()).isSameAs(subAgent.getConversation());
 		assertThat(subAgentSubgraph.getPath()).isEqualTo("part/inner/part/");
 	}
 
@@ -169,7 +171,8 @@ class AgentLifecycleTests {
 
 		nested(root, hook, ExecutionContextPropagation.DELEGATED, context -> {
 			context.getConversation()
-				.appendMessages(List.of(new UserMessage("Hi"), AssistantMessage.builder().content("Hello").build()));
+				.appendMessages(context,
+						List.of(new UserMessage("Hi"), AssistantMessage.builder().content("Hello").build()));
 			return "Hello";
 		});
 
@@ -180,7 +183,7 @@ class AgentLifecycleTests {
 	void factoryMustCreateTheContextOfASubAgent() {
 		ExecutionContext root = root();
 
-		Throwable thrown = catchThrowable(() -> AgentLifecycle.nested(ExecutionPipeline.NONE,
+		Throwable thrown = catchThrowable(() -> AgentLifecycle.nested(TestContexts.EMPTY_PIPELINE,
 				ExecutionContextPropagation.FORKED, pipeline -> root.nested("part"), "Hi", context -> "done"));
 
 		assertThat(thrown).isInstanceOf(IllegalStateException.class);

@@ -126,12 +126,10 @@ public final class AgentLifecycle {
 		return pipeline.withListeners(agentPipeline -> {
 			ExecutionContext context = contextFactory.apply(agentPipeline);
 			ExecutionContext parent = context.getParent();
-			// Every ExecutionContextPropagation creates a conversation for the context of
-			// a
-			// subagent, while the nested context of a subgraph shares the one of its
-			// parent
-			Assert.state(parent != null && context.getConversation() != parent.getConversation(),
-					() -> "The context of a subagent must be nested with its own conversation: " + context);
+			// Unlike the nested context of a subgraph, the one of a subagent has its own
+			// pipeline and conversation
+			Assert.state(parent != null && context.getPipeline() != parent.getPipeline(),
+					() -> "The context of a subagent must be nested with its own pipeline: " + context);
 			O output = invoke(context, input, ctx -> {
 				O result = body.apply(ctx);
 				propagation.complete(ctx);

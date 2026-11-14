@@ -27,7 +27,6 @@ import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.RunException;
-import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -137,12 +136,8 @@ class CheckpointAdvisor implements CallAdvisor, StreamAdvisor {
 	}
 
 	private void appendRound(List<Message> round) {
-		String path = this.context.getPath();
-		this.context.getConversation().appendMessages(round);
-		for (Message message : round) {
-			this.context.getPipeline().publish(new MessageEvent(path, message));
-		}
-		reportTurnProgress(path);
+		this.context.getConversation().appendMessages(this.context, round);
+		reportTurnProgress(this.context.getPath());
 	}
 
 	private void reportTurnProgress(String path) {

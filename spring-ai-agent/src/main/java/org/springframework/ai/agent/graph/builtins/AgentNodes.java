@@ -178,7 +178,7 @@ public final class AgentNodes {
 	 */
 	public static <T> Node<T, T> contributeMessage(String name, Class<T> type, Function<T, Message> messageFactory) {
 		return builder(name).inputType(type).outputType(type).action((input, ctx) -> {
-			ctx.getConversation().appendMessages(List.of(messageFactory.apply(input)));
+			ctx.getConversation().appendMessages(ctx, List.of(messageFactory.apply(input)));
 			return input;
 		}).build();
 	}

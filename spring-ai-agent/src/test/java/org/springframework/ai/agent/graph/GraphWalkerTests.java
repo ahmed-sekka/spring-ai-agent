@@ -26,9 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionContextPropagation;
-import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
+import org.springframework.ai.agent.TestContexts;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.graph.Graph;
@@ -299,7 +299,7 @@ class GraphWalkerTests {
 	}
 
 	private static ExecutionContext rootContext() {
-		return ExecutionContext.root(new RunIdentification("123", "456"), ExecutionPipeline.NONE);
+		return TestContexts.root(new RunIdentification("123", "456"));
 	}
 
 	private static Node<Integer, Integer> increment(String name) {

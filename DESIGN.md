@@ -45,13 +45,13 @@ String answer = agent.result("Weather in Paris?").output();
 
 - A `RunIdentification` has a **session id**, keying the conversation kept by the `SessionFeature`, and a **run id**, keying the checkpoints of the `CheckpointerFeature`. Both are generated when not given.
 - **`AbstractAgent<I, O>`** is the base class of the agents.
-- **`ChatClientAgent`** appends its input to the conversation, sends the whole conversation through the client, and appends the reply. Its instructions are the `defaultSystem` of the client, and no memory advisor should be configured, since the conversation already carries the history. The model and tool calls of the client go through the interceptors of the run and publish their events. `promptInput()` makes it take a `Prompt`.
+- **`ChatClientAgent`** sends the whole conversation followed by its input through the client, appends the input to the conversation once the first model round completes, and appends the reply. Its instructions are the `defaultSystem` of the client, and no memory advisor should be configured, since the conversation already carries the history. The model and tool calls of the client go through the interceptors of the run and publish their events. `promptInput()` makes it take a `Prompt`.
 
 ### Run result
 
 `result(..)`, `resumeResult(..)` and `AgentRun#result()` return an `AgentRunResult<O>`, also carried by the `RunCompletedEvent` of a streamed run. Besides `runId()` and `output()`:
 
-- **`messages()`** is the main conversation once the run completed, session history included. For the messages of the run alone, read `AgentRun#messages()` or the `MessageEvent`s.
+- **`messages()`** is the main conversation once the run completed, session history included. For the messages of the run alone, read `AgentRun#messages()`, the messages appended to the main conversation during the run, or the `MessageEvent`s, which also include the private conversations of subagents.
 - **`usage()`** sums the model calls of the run, subagents included, the ones made before a resume included.
 - **A subagent** gets the run id of its parent, and the messages and usage of its nested context.
 
@@ -155,7 +155,7 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 ```
 
 - **The parent is never touched while the subagent runs**: overridden attributes are set on the nested context only, and only `DELEGATED` writes to the parent conversation, on completion. The propagation is applied again when a run resumes inside the subagent.
-- **Only the main conversation** goes through the `ConversationInterceptor`s, like the one of the `SessionFeature`: private conversations are neither persisted by the session nor compacted.
+- **Only the main conversation** goes through the `ConversationInterceptor`s, like the one of the `SessionFeature`: private conversations are neither persisted by the session nor compacted. Their messages are still published as `MessageEvent`s, with `mainConversation()` false, on the path of the subagent, while the exchange appended by `DELEGATED` is published on the path of the parent, and is the only part of the subagent in `AgentRun#messages()`.
 - **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and stream of the outer run.
 - **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation, except its `RunHook`s, since it has no run of its own.
 - **Failure and interruption.** An exception fails the node or tool call of the parent. An interrupt reaches the caller of the top-level agent, and resuming re-enters the subagent.
@@ -197,7 +197,7 @@ A feature can implement the interfaces it needs and install itself, like `Checkp
 | `NodeStartedEvent`, `NodeCompletedEvent`, `NodeFailedEvent` | Around each node execution | `NodeListener` | | `NodeInterceptor` |
 | `ModelCallStartedEvent`, `ModelCallCompletedEvent`, `ModelCallFailedEvent` | Around each model call | `ModelListener` | | `ModelCallInterceptor` |
 | `ModelFrameEvent` | For each content frame of a model response: its deltas when streaming, then its complete frames | `ModelListener` | | |
-| `MessageEvent` | For each message appended to the conversation by a model call or a tool round | `ConversationListener` | | `ConversationInterceptor` |
+| `MessageEvent` | By the conversation, for each message appended to it, the private conversations of subagents included, see `mainConversation()` | `ConversationListener` | | `ConversationInterceptor` |
 | `ToolCallStartedEvent`, `ToolCallCompletedEvent`, `ToolCallFailedEvent` | Around each tool call, by a graph or a `ChatClient` | `ToolListener` | | `ToolCallInterceptor` |
 
 ### Hooks

@@ -80,7 +80,8 @@ class ExecutionContextPropagationTests {
 			.outputType(String.class)
 			.action((s, ctx) -> {
 				innerView.addAll(texts(ctx.getConversation().getMessages()));
-				ctx.getConversation().appendMessages(List.of(new UserMessage("b"), new AssistantMessage("answer")));
+				ctx.getConversation()
+					.appendMessages(ctx, List.of(new UserMessage("b"), new AssistantMessage("answer")));
 				return s;
 			})
 			.build();
@@ -94,7 +95,7 @@ class ExecutionContextPropagationTests {
 			.inputType(String.class)
 			.outputType(String.class)
 			.action((s, ctx) -> {
-				ctx.getConversation().appendMessages(List.of(new UserMessage("a")));
+				ctx.getConversation().appendMessages(ctx, List.of(new UserMessage("a")));
 				return s;
 			})
 			.build();
@@ -251,12 +252,11 @@ class ExecutionContextPropagationTests {
 
 	@Test
 	void delegatedConversationGetsTheRequestAndFinalAnswerOfTheNestedRun() {
-		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
-		root.getConversation().appendMessages(List.of(new UserMessage("context")));
-		ExecutionContext nested = ExecutionContext.nested(root, ExecutionPipeline.NONE, "nested",
-				ExecutionContextPropagation.DELEGATED);
+		ExecutionContext root = TestContexts.root();
+		root.getConversation().appendMessages(root, List.of(new UserMessage("context")));
+		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.DELEGATED);
 		nested.getConversation()
-			.appendMessages(List.of(new SystemMessage("nested instructions"), new UserMessage("question"),
+			.appendMessages(nested, List.of(new SystemMessage("nested instructions"), new UserMessage("question"),
 					AssistantMessage.builder()
 						.content("")
 						.toolCalls(List.of(new ToolCall("1", "function", "weather", "{}")))
@@ -273,23 +273,20 @@ class ExecutionContextPropagationTests {
 
 	@Test
 	void streamingIsSharedByTheContextsOfTheRun() {
-		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE, true);
-		ExecutionContext nested = ExecutionContext.nested(root, ExecutionPipeline.NONE, "nested",
-				ExecutionContextPropagation.ISOLATED);
+		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), TestContexts.EMPTY_PIPELINE, true);
+		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
 
 		assertThat(nested.isStreaming()).isTrue();
 		assertThat(nested.nested("part").isStreaming()).isTrue();
-		assertThat(ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE).isStreaming()).isFalse();
+		assertThat(TestContexts.root().isStreaming()).isFalse();
 	}
 
 	@Test
 	void usageIsAddedToTheContextAndItsParents() {
-		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
-		ExecutionContext nested = ExecutionContext.nested(root, ExecutionPipeline.NONE, "nested",
-				ExecutionContextPropagation.ISOLATED);
+		ExecutionContext root = TestContexts.root();
+		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
 		ExecutionContext subgraph = nested.nested("part");
-		ExecutionContext sibling = ExecutionContext.nested(root, ExecutionPipeline.NONE, "sibling",
-				ExecutionContextPropagation.ISOLATED);
+		ExecutionContext sibling = TestContexts.nested(root, "sibling", ExecutionContextPropagation.ISOLATED);
 
 		root.addToUsage(new DefaultUsage(1, 1));
 		nested.addToUsage(new DefaultUsage(10, 10));
@@ -312,7 +309,7 @@ class ExecutionContextPropagationTests {
 			.outputType(String.class)
 			.action((s, ctx) -> {
 				ctx.getStorage().set(GREETING, "hello from the outer context");
-				ctx.getConversation().appendMessages(List.of(new UserMessage("a")));
+				ctx.getConversation().appendMessages(ctx, List.of(new UserMessage("a")));
 				return s;
 			})
 			.build();
@@ -342,7 +339,7 @@ class ExecutionContextPropagationTests {
 			.action((s, ctx) -> {
 				observed.add("path=%s runId=%s tenant=%s greeting=%s".formatted(ctx.getPath(), ctx.getRunId().runId(),
 						ctx.getAttribute(TENANT), ctx.getStorage().getOrNull(GREETING)));
-				ctx.getConversation().appendMessages(List.of(new UserMessage("b")));
+				ctx.getConversation().appendMessages(ctx, List.of(new UserMessage("b")));
 				return s;
 			})
 			.build();

@@ -73,8 +73,8 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * @param inputType the agent input type
 	 * @param outputType the agent output type
 	 * @param attributes the attribute factories applied to each context the agent creates
-	 * @param pipeline the agent pipeline, {@link ExecutionPipeline#NONE} if it has no
-	 * features
+	 * @param pipeline the agent pipeline, built with {@link ExecutionPipeline#builder()},
+	 * without hooks, listeners and interceptors if it has no features
 	 */
 	protected AbstractAgent(@Nullable String name, @Nullable String description,
 			ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputType,
@@ -141,9 +141,12 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	/**
 	 * Execute the agent on a root or nested context.
 	 * <p>
-	 * Implementations update the {@link ExecutionContext#getConversation() conversation}
-	 * and publish events through the {@link ExecutionContext#getPipeline() pipeline}.
-	 * Model calls should honor {@link ExecutionContext#isStreaming()}.
+	 * Implementations update the {@link ExecutionContext#getConversation() conversation},
+	 * which publishes a
+	 * {@link org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent
+	 * MessageEvent} for each appended message, and publish other events through the
+	 * {@link ExecutionContext#getPipeline() pipeline}. Model calls should honor
+	 * {@link ExecutionContext#isStreaming()}.
 	 * @param input the agent input
 	 * @param context the execution context
 	 * @return the agent output

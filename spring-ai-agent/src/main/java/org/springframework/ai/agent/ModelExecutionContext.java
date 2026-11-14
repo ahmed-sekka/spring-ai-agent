@@ -23,7 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.jspecify.annotations.Nullable;
 
-import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.agent.model.ModelAccessor;
 import org.springframework.ai.agent.model.ModelCallInterceptor;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallCompletedEvent;
@@ -272,11 +271,7 @@ public final class ModelExecutionContext extends ExecutionContext {
 		}
 		getPipeline().publish(new ModelCallCompletedEvent(path, prompt, response));
 		AssistantMessage reply = response.getResult().getOutput();
-		getConversation().appendMessages((message != null) ? List.of(message, reply) : List.of(reply));
-		if (message != null) {
-			getPipeline().publish(new MessageEvent(path, message));
-		}
-		getPipeline().publish(new MessageEvent(path, reply));
+		getConversation().appendMessages(this, (message != null) ? List.of(message, reply) : List.of(reply));
 		return reply;
 	}
 

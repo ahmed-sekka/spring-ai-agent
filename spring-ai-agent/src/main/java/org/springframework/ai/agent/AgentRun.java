@@ -206,7 +206,11 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	}
 
 	/**
-	 * Return the complete messages published as {@link MessageEvent}s and claim the run.
+	 * Return the complete messages appended to the main conversation of the run, by its
+	 * agent, its subgraphs, or a {@link ExecutionContextPropagation#DELEGATED delegated}
+	 * subagent completing, and claim the run. The messages of the private conversations
+	 * of subagents are only published as {@link MessageEvent}s of the {@link #events()
+	 * event stream}.
 	 * <p>
 	 * Failures and {@link InteractionRequiredException interruptions} are thrown after
 	 * preceding messages have been consumed.

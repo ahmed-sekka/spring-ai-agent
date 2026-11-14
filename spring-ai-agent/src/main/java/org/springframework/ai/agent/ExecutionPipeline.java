@@ -48,11 +48,6 @@ import org.springframework.util.Assert;
  */
 public final class ExecutionPipeline {
 
-	/**
-	 * No hooks, no listeners and no interceptors.
-	 */
-	public static final ExecutionPipeline NONE = new ExecutionPipeline(null, List.of(), List.of(), List.of(), false);
-
 	private final @Nullable ExecutionPipeline parent;
 
 	private final List<AgentHook> hooks;
@@ -329,9 +324,8 @@ public final class ExecutionPipeline {
 		}
 
 		public ExecutionPipeline build() {
-			return (this.hooks.isEmpty() && this.listeners.isEmpty() && this.interceptors.isEmpty() && !this.resumable
-					? NONE : new ExecutionPipeline(null, List.copyOf(this.hooks), List.copyOf(this.listeners),
-							List.copyOf(this.interceptors), this.resumable));
+			return new ExecutionPipeline(null, List.copyOf(this.hooks), List.copyOf(this.listeners),
+					List.copyOf(this.interceptors), this.resumable);
 		}
 
 	}
