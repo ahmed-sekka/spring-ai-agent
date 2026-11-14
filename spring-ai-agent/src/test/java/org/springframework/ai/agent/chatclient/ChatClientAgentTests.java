@@ -46,6 +46,7 @@ import org.springframework.ai.agent.RunListener;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
+import org.springframework.ai.agent.conversation.ConversationInterceptor;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.model.ModelCallInterceptor;
@@ -56,6 +57,8 @@ import org.springframework.ai.agent.tools.ToolListener;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -230,7 +233,7 @@ class ChatClientAgentTests {
 			.inputType(String.class)
 			.outputType(String.class)
 			.action((s, ctx) -> {
-				ctx.getConversation().appendMessages(List.of(new UserMessage("I am in Paris, it is sunny")));
+				ctx.getConversation().appendMessages(ctx, List.of(new UserMessage("I am in Paris, it is sunny")));
 				return s;
 			})
 			.build();
@@ -319,6 +322,70 @@ class ChatClientAgentTests {
 			.isEqualTo("Take sunglasses");
 		assertThat(outerMessages).hasSize(2);
 		assertThat(outerMessages.get(1).getMetadata()).containsEntry("model", "scripted");
+	}
+
+	@Test
+	void inputIsAppendedWhenAnAdvisorRespondsWithoutCallingTheModel() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Not called");
+		CallAdvisor cache = new CallAdvisor() {
+
+			@Override
+			public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+				ChatResponse cached = new ChatResponse(List.of(new Generation(new AssistantMessage("Cached"))));
+				return ChatClientResponse.builder().chatResponse(cached).context(request.context()).build();
+			}
+
+			@Override
+			public String getName() {
+				return "cache";
+			}
+
+			@Override
+			public int getOrder() {
+				return Ordered.HIGHEST_PRECEDENCE;
+			}
+
+		};
+		List<Message> published = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = ChatClientAgent
+			.builder(ChatClient.builder(chatModel).defaultAdvisors(cache).build())
+			.listener(AgentListener.of(MessageEvent.class, event -> published.add(event.message())))
+			.build();
+
+		AgentRunResult<String> result = agent.result("Weather in Paris?");
+
+		assertThat(result.output()).isEqualTo("Cached");
+		assertThat(chatModel.getPrompts()).isEmpty();
+		assertThat(result.messages()).extracting(Message::getText).containsExactly("Weather in Paris?", "Cached");
+		assertThat(published).extracting(Message::getText).containsExactly("Weather in Paris?", "Cached");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "false", "true" })
+	void inputIsNotAppendedWhenTheFirstModelRoundFails(boolean streaming) {
+		ScriptedChatModel chatModel = new ScriptedChatModel().failure("model outage");
+		List<Message> appended = new CopyOnWriteArrayList<>();
+		List<Message> published = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = ChatClientAgent.builder(ChatClient.create(chatModel))
+			.interceptor((ConversationInterceptor) (jp, oldMessages, newMessages, runId) -> {
+				appended.addAll(newMessages.subList(oldMessages.size(), newMessages.size()));
+				return jp.proceed(oldMessages, newMessages, runId);
+			})
+			.listener(AgentListener.of(MessageEvent.class, event -> published.add(event.message())))
+			.build();
+
+		Throwable thrown = catchThrowable(() -> {
+			if (streaming) {
+				agent.run("Weather in Paris?").output();
+			}
+			else {
+				agent.result("Weather in Paris?");
+			}
+		});
+
+		assertThat(thrown).isInstanceOf(RunException.class);
+		assertThat(appended).isEmpty();
+		assertThat(published).isEmpty();
 	}
 
 	@ParameterizedTest

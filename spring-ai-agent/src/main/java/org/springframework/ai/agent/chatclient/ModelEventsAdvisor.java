@@ -50,8 +50,9 @@ import org.springframework.util.Assert;
  *
  * <p>
  * Runs inside the tool loop. Streamed frames are published as they arrive, while model
- * interceptors and the advisors calling this one receive the aggregated response. Input
- * {@link MessageEvent}s are published after the first model round completes.
+ * interceptors and the advisors calling this one receive the aggregated response. The
+ * input messages of the turn are appended to the conversation once the first model round
+ * completes, which publishes their {@link MessageEvent}s.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -71,7 +72,7 @@ public class ModelEventsAdvisor implements CallAdvisor, StreamAdvisor {
 
 	/**
 	 * Variant of {@link #ModelEventsAdvisor(ExecutionContext)} with the input messages of
-	 * the turn, published once the first model round completes.
+	 * the turn, appended to the conversation once the first model round completes.
 	 */
 	ModelEventsAdvisor(ExecutionContext context, List<Message> input) {
 		this.context = context;
@@ -136,14 +137,23 @@ public class ModelEventsAdvisor implements CallAdvisor, StreamAdvisor {
 			}
 		}
 		this.context.getPipeline().publish(new ModelCallCompletedEvent(path, prompt, chatResponse));
-		for (Message message : this.pendingInput.getAndSet(List.of())) {
-			this.context.getPipeline().publish(new MessageEvent(path, message));
-		}
+		appendPendingInput();
 		if (response == null) {
 			return ChatClientResponse.builder().chatResponse(chatResponse).context(request.context()).build();
 		}
 		return (response.chatResponse() == chatResponse ? response
 				: response.mutate().chatResponse(chatResponse).build());
+	}
+
+	/**
+	 * Append the input messages of the turn to the conversation, if not appended yet, for
+	 * instance when an advisor responded without calling this one.
+	 */
+	void appendPendingInput() {
+		List<Message> input = this.pendingInput.getAndSet(List.of());
+		if (!input.isEmpty()) {
+			this.context.getConversation().appendMessages(this.context, input);
+		}
 	}
 
 	@Override

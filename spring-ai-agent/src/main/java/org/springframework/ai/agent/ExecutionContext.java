@@ -16,6 +16,7 @@
 
 package org.springframework.ai.agent;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.ai.agent.conversation.Conversation;
 import org.springframework.ai.agent.serialization.MessageModule;
 import org.springframework.ai.agent.serialization.SerializableStorage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.core.ParameterizedTypeReference;
@@ -94,7 +96,7 @@ public class ExecutionContext {
 
 	private final ExecutionContext root;
 
-	private final String name;
+	private final String path;
 
 	private @Nullable ResumeState resumeState;
 
@@ -113,11 +115,11 @@ public class ExecutionContext {
 		pipeline.assertPublishable();
 		this.runId = runId;
 		this.pipeline = pipeline;
-		this.conversation = new Conversation(this.pipeline, runId);
+		this.conversation = new Conversation(this, List.of());
 		this.streaming = streaming;
 		this.parent = null;
 		this.root = this;
-		this.name = "";
+		this.path = "";
 		this.propagatedAttributeKeys = Set.of();
 	}
 
@@ -134,7 +136,7 @@ public class ExecutionContext {
 	 */
 	protected ExecutionContext(ExecutionContext parent, ExecutionPipeline pipeline, String name,
 			ExecutionContextPropagation propagation) {
-		this(parent, pipeline.inheritingFrom(parent.pipeline), propagation.conversation(parent),
+		this(parent, pipeline.inheritingFrom(parent.pipeline), propagation.initialMessages(parent),
 				propagation.attributes(parent), name);
 	}
 
@@ -145,19 +147,24 @@ public class ExecutionContext {
 	 * {@link #getPath() path}
 	 */
 	protected ExecutionContext(ExecutionContext parent, String name) {
-		this(parent, parent.pipeline, parent.conversation, Map.of(), name);
+		this(parent, parent.pipeline, null, Map.of(), name);
 	}
 
-	private ExecutionContext(ExecutionContext parent, ExecutionPipeline pipeline, Conversation conversation,
-			Map<AttributeKey<?>, Object> propagatedAttributes, String name) {
+	/**
+	 * @param initialMessages the messages the private conversation of a subagent starts
+	 * with, or {@code null} for a subgraph, sharing the conversation of its parent
+	 */
+	private ExecutionContext(ExecutionContext parent, ExecutionPipeline pipeline,
+			@Nullable List<? extends Message> initialMessages, Map<AttributeKey<?>, Object> propagatedAttributes,
+			String name) {
 		pipeline.assertPublishable();
 		this.runId = parent.runId;
 		this.pipeline = pipeline;
-		this.conversation = conversation;
+		this.path = parent.path + name + "/";
+		this.conversation = (initialMessages != null ? new Conversation(this, initialMessages) : parent.conversation);
 		this.streaming = parent.streaming;
 		this.parent = parent;
 		this.root = parent.root;
-		this.name = name;
 		this.resumeState = parent.resumeState;
 		parent.resumeState = null;
 		this.attributes.putAll(propagatedAttributes);
@@ -388,13 +395,8 @@ public class ExecutionContext {
 	 * root one, each followed by {@code /}, e.g. {@code outer/research/}, empty for a
 	 * root context.
 	 */
-	public String getPath() {
-		if (getParent() == null) {
-			return this.name; // ""
-		}
-		else {
-			return getParent().getPath() + this.name + "/";
-		}
+	public final String getPath() {
+		return this.path;
 	}
 
 	/**

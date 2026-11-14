@@ -27,9 +27,8 @@ import org.springframework.ai.agent.AgentEvent;
 import org.springframework.ai.agent.AgentLifecycleEvent;
 import org.springframework.ai.agent.AgentListener;
 import org.springframework.ai.agent.ExecutionContext;
-import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.RunEvent;
-import org.springframework.ai.agent.RunIdentification;
+import org.springframework.ai.agent.TestContexts;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.graph.Graph;
@@ -63,7 +62,7 @@ class AgentToolsTests {
 	@Test
 	void agentAsToolInsideOfAnAgentIsANestedInvocation() {
 		ToolCallback translatorTool = translatorTool();
-		ExecutionContext context = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext context = TestContexts.root();
 
 		assertThat(translatorTool.call(INPUT, new ToolContext(Map.of(ExecutionContext.KEY, context))))
 			.isEqualTo("\"[French] HELLO\"");

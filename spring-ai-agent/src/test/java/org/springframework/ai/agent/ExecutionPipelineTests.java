@@ -536,7 +536,10 @@ class ExecutionPipelineTests {
 		};
 		Builder builder = ExecutionPipeline.builder();
 		featureThatInstallsNothing.install(builder);
-		assertThat(builder.build()).isSameAs(ExecutionPipeline.NONE);
+		ExecutionPipeline empty = builder.build();
+		assertThat(empty.intercept(ModelCallInterceptor.class, modelCall)).isSameAs(modelCall);
+		assertThat(empty.hooks(AgentHook.class)).isEmpty();
+		empty.assertPublishable();
 	}
 
 	@Test

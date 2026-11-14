@@ -207,9 +207,8 @@ class ExecutionContextTests {
 
 	@Test
 	void rootContextOfTheRun() {
-		ExecutionContext root = ExecutionContext.root(new RunIdentification("s-1", "r-1"), ExecutionPipeline.NONE);
-		ExecutionContext nested = ExecutionContext.nested(root, ExecutionPipeline.NONE, "nested",
-				ExecutionContextPropagation.ISOLATED);
+		ExecutionContext root = TestContexts.root(new RunIdentification("s-1", "r-1"));
+		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
 		ExecutionContext subgraph = nested.nested("part");
 
 		assertThat(root.getRoot()).isSameAs(root);
@@ -219,7 +218,7 @@ class ExecutionContextTests {
 
 	@Test
 	void restoreResumeStateOfAnotherType() {
-		ExecutionContext context = ExecutionContext.root(new RunIdentification("s-1", "r-1"), ExecutionPipeline.NONE);
+		ExecutionContext context = TestContexts.root(new RunIdentification("s-1", "r-1"));
 		assertThat(context.restoreResumeState(NodeResumeState.class)).isNull();
 		context.setResumeState(ResumeState.forLeaf("step", List.of(), Map.of(), null));
 
@@ -230,7 +229,7 @@ class ExecutionContextTests {
 
 	@Test
 	void attributeIsImmutableOnceSet() {
-		ExecutionContext context = ExecutionContext.root(new RunIdentification("s-1", "r-1"), ExecutionPipeline.NONE);
+		ExecutionContext context = TestContexts.root(new RunIdentification("s-1", "r-1"));
 		context.setAttribute(CLOCK, FIXED);
 
 		assertThatIllegalStateException().isThrownBy(() -> context.setAttribute(CLOCK, Clock.systemUTC()))
@@ -239,8 +238,7 @@ class ExecutionContextTests {
 			.withMessageStartingWith("Attribute 'clock' is already set");
 		assertThat(context.requireAttribute(CLOCK)).isSameAs(FIXED);
 		// Still overridable on a nested context, without changing the parent one
-		ExecutionContext nested = ExecutionContext.nested(context, ExecutionPipeline.NONE, "nested",
-				ExecutionContextPropagation.ISOLATED);
+		ExecutionContext nested = TestContexts.nested(context, "nested", ExecutionContextPropagation.ISOLATED);
 		nested.setAttribute(CLOCK, Clock.systemUTC());
 		assertThat(nested.requireAttribute(CLOCK)).isNotSameAs(FIXED);
 		assertThat(context.requireAttribute(CLOCK)).isSameAs(FIXED);
@@ -248,9 +246,8 @@ class ExecutionContextTests {
 
 	@Test
 	void attributeSetTwiceOnANestedContext() {
-		ExecutionContext root = ExecutionContext.root(new RunIdentification("s-1", "r-1"), ExecutionPipeline.NONE);
-		ExecutionContext nested = ExecutionContext.nested(root, ExecutionPipeline.NONE, "nested",
-				ExecutionContextPropagation.ISOLATED);
+		ExecutionContext root = TestContexts.root(new RunIdentification("s-1", "r-1"));
+		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
 		nested.setAttribute(CLOCK, FIXED);
 
 		// Only the attributes overridden by the context propagation are skipped

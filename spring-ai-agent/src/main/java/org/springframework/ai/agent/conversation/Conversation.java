@@ -26,20 +26,21 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionContextPropagation;
 import org.springframework.ai.agent.ExecutionPipeline;
-import org.springframework.ai.agent.RunIdentification;
+import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.util.Assert;
 
 /**
- * The list of messages exchanged with model(s) during a run, shared by the parts of an
- * agent: its {@link ExecutionContext} and the {@link ExecutionContext#nested(String)
+ * The list of messages exchanged with model(s) during a run, owned by an
+ * {@link ExecutionContext} and shared with the {@link ExecutionContext#nested(String)
  * nested} contexts of its subgraphs. A subagent always has a conversation of its own,
  * derived from the parent one according to an {@link ExecutionContextPropagation}.
  * <p>
- * Updates of the main conversation of a run go through the
- * {@link ConversationInterceptor}s of the run. The {@link #fork() forked},
- * {@link #isolated() isolated} and {@link #seeded(List) seeded} conversations of
- * subagents are private and not intercepted.
+ * Each {@link #appendMessages(ExecutionContext, List) appended} message is published as a
+ * {@link MessageEvent}, with the path of the context appending it, in the order the
+ * messages are appended. Updates of the main conversation of a run, the one of its root
+ * context, also go through the {@link ConversationInterceptor}s of the run, while the
+ * private conversations of subagents are not intercepted.
  * <p>
  * Updates are serialized, so that concurrent appends are never lost, while reads never
  * block.
@@ -50,67 +51,60 @@ import org.springframework.util.Assert;
  */
 public class Conversation {
 
-	private final ExecutionPipeline pipeline;
-
-	private final RunIdentification runIdentification;
-
 	private final ReentrantLock lock = new ReentrantLock();
+
+	private final ExecutionContext context;
 
 	private volatile List<Message> messages;
 
 	/**
-	 * Create the main conversation of a run, whose updates are intercepted by the
-	 * {@link ConversationInterceptor}s of the given pipeline.
+	 * Create the conversation owned by the given context, typically by the context
+	 * itself: the main conversation of the run for a root context, a private one for the
+	 * context of a subagent.
+	 * @param context the context owning the conversation
+	 * @param initialMessages the messages the conversation starts with
 	 */
-	public Conversation(ExecutionPipeline pipeline, RunIdentification runIdentification) {
-		this(pipeline, runIdentification, List.of());
-	}
-
-	private Conversation(ExecutionPipeline pipeline, RunIdentification runIdentification, List<Message> messages) {
-		this.pipeline = pipeline;
-		this.runIdentification = runIdentification;
-		this.messages = messages;
-	}
-
-	/**
-	 * A non-intercepted copy of this conversation, whose further updates stay local.
-	 */
-	public Conversation fork() {
-		return new Conversation(ExecutionPipeline.NONE, this.runIdentification, getMessages());
-	}
-
-	/**
-	 * A new, empty and non-intercepted conversation for the same run.
-	 */
-	public Conversation isolated() {
-		return new Conversation(ExecutionPipeline.NONE, this.runIdentification, List.of());
-	}
-
-	/**
-	 * A new non-intercepted conversation for the same run, started with the given
-	 * messages.
-	 */
-	public Conversation seeded(List<? extends Message> messages) {
-		return new Conversation(ExecutionPipeline.NONE, this.runIdentification, List.copyOf(messages));
+	public Conversation(ExecutionContext context, List<? extends Message> initialMessages) {
+		this.context = context;
+		this.messages = List.copyOf(initialMessages);
 	}
 
 	/**
 	 * Append the given messages, as a single update, keeping the messages returned by the
-	 * {@link ConversationInterceptor}s, which may change them.
+	 * {@link ConversationInterceptor}s of the main conversation, which may change them,
+	 * then publish a {@link MessageEvent} for each of the given messages, through the
+	 * pipeline of the context owning this conversation and with the path of the given
+	 * context.
+	 * @param appendingContext the context appending the messages, the one owning this
+	 * conversation or one of its subgraphs
+	 * @param messages the messages to append
+	 * @throws IllegalArgumentException if this is not the conversation of the given
+	 * context
 	 * @throws IllegalStateException if invoked by an interceptor of this conversation
 	 */
-	public void appendMessages(List<? extends Message> messages) {
+	public void appendMessages(ExecutionContext appendingContext, List<? extends Message> messages) {
+		Assert.isTrue(appendingContext.getConversation() == this,
+				() -> "This is not the conversation of the context at path '%s' of run %s"
+					.formatted(appendingContext.getPath(), appendingContext.getRunId()));
+		List<Message> appended = List.copyOf(messages);
+		boolean mainConversation = (this.context.getParent() == null);
+		ExecutionPipeline pipeline = this.context.getPipeline();
 		lock();
 		try {
 			List<Message> oldMessages = this.messages;
-			List<Message> newMessages = new ArrayList<>(oldMessages.size() + messages.size());
+			List<Message> newMessages = new ArrayList<>(oldMessages.size() + appended.size());
 			newMessages.addAll(oldMessages);
-			newMessages.addAll(messages);
-			List<Message> result = this.pipeline
-				.intercept(ConversationInterceptor.class, (old, updated, runId) -> updated)
-				.proceed(oldMessages, newMessages, this.runIdentification);
+			newMessages.addAll(appended);
+			List<Message> result = (mainConversation
+					? pipeline.intercept(ConversationInterceptor.class, (old, updated, runId) -> updated)
+						.proceed(oldMessages, newMessages, this.context.getRunId())
+					: newMessages);
 			Assert.state(result != null, "The interceptors of the conversation returned no messages");
 			this.messages = List.copyOf(result);
+			// Still holding the lock, so that events are published in the append order
+			for (Message message : appended) {
+				pipeline.publish(new MessageEvent(appendingContext.getPath(), message, mainConversation));
+			}
 		}
 		finally {
 			this.lock.unlock();
@@ -125,8 +119,8 @@ public class Conversation {
 	}
 
 	/**
-	 * Replace the messages of this conversation, bypassing interception. Typically used
-	 * by features restoring a conversation at the start of a run.
+	 * Replace the messages of this conversation, bypassing interception and publishing no
+	 * event. Typically used by features restoring a conversation at the start of a run.
 	 * @throws IllegalStateException if invoked by an interceptor of this conversation
 	 */
 	public void reset(List<Message> messages) {
@@ -142,16 +136,6 @@ public class Conversation {
 	}
 
 	/**
-	 * Acquire the update lock, failing if invoked by an interceptor of this conversation.
-	 */
-	private void lock() {
-		Assert.state(!this.lock.isHeldByCurrentThread(),
-				() -> "The conversation of run %s can not be updated by one of its interceptors"
-					.formatted(this.runIdentification));
-		this.lock.lock();
-	}
-
-	/**
 	 * The messages of this conversation, in serializable form.
 	 */
 	public List<JsonNode> toSerializedForm(JsonMapper jsonMapper) {
@@ -160,10 +144,20 @@ public class Conversation {
 
 	/**
 	 * Replace the messages of this conversation with the given serialized form, bypassing
-	 * interception like {@link #reset(List)}.
+	 * interception and publishing no event, like {@link #reset(List)}.
 	 */
 	public void restoreFrom(JsonMapper jsonMapper, List<JsonNode> serializedForm) {
 		reset(serializedForm.stream().map(node -> jsonMapper.treeToValue(node, Message.class)).toList());
+	}
+
+	/**
+	 * Acquire the update lock, failing if invoked by an interceptor of this conversation.
+	 */
+	private void lock() {
+		Assert.state(!this.lock.isHeldByCurrentThread(),
+				() -> "The conversation of run %s can not be updated by one of its interceptors"
+					.formatted(this.context.getRunId()));
+		this.lock.lock();
 	}
 
 }

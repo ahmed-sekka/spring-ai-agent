@@ -18,6 +18,7 @@ package org.springframework.ai.agent.chatclient;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,7 +35,6 @@ import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.conversation.Conversation;
-import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
 import org.springframework.ai.chat.client.ResponseEntity;
@@ -52,10 +52,10 @@ import org.springframework.util.Assert;
  * {@link Agent} backed by a {@link ChatClient}, including its tool loop and advisors.
  *
  * <p>
- * A new invocation appends its input to the conversation, sends it through the client,
- * and appends the reply. The client's default system text supplies the agent
- * instructions. Do not configure a memory advisor: the conversation already carries the
- * history.
+ * A new invocation sends the conversation followed by its input through the client,
+ * appending the input to the conversation once the first model round completes, then
+ * appends the reply. The client's default system text supplies the agent instructions. Do
+ * not configure a memory advisor: the conversation already carries the history.
  *
  * <p>
  * Model and tool calls participate in the execution pipeline. Advisors and tools can
@@ -145,9 +145,7 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 	@Override
 	protected O execute(I input, ExecutionContext context) {
 		Prompt incoming = this.toPrompt.apply(input);
-		List<Message> inputMessages = incoming.getInstructions();
-		context.getConversation().appendMessages(inputMessages);
-		return turn(inputMessages, incoming.getOptions(), context);
+		return turn(incoming.getInstructions(), incoming.getOptions(), context);
 	}
 
 	/**
@@ -161,14 +159,17 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 	}
 
 	/**
-	 * Execute the turn on the conversation of the context, which holds its input.
-	 * @param inputMessages the input messages to publish, empty when resuming
+	 * Execute the turn on the conversation of the context, followed by its input.
+	 * @param inputMessages the input messages to append to the conversation, empty when
+	 * resuming, the conversation already holding them
 	 */
 	private O turn(List<Message> inputMessages, @Nullable ChatOptions options, ExecutionContext context) {
 		Conversation conversation = context.getConversation();
-		Prompt toSend = new Prompt(conversation.getMessages(), options);
+		List<Message> messages = new ArrayList<>(conversation.getMessages());
+		messages.addAll(inputMessages);
+		Prompt toSend = new Prompt(messages, options);
 		boolean streaming = context.isStreaming();
-		// The ModelEventsAdvisor publishes the input once the first model round completes
+		// The ModelEventsAdvisor appends the input once the first model round completes
 		ModelEventsAdvisor modelEventsAdvisor = new ModelEventsAdvisor(context, inputMessages);
 		CheckpointAdvisor checkpointAdvisor = new CheckpointAdvisor(context, TURN);
 		ChatClientRequestSpec request = this.chatClient.prompt(toSend).advisors(advisors -> {
@@ -199,13 +200,14 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 				.apply(Objects.requireNonNull(Objects.requireNonNull(response.getResult()).getOutput().getText(),
 						"The ChatClient returned no content"));
 		}
+		// If an advisor responded without calling the ModelEventsAdvisor
+		modelEventsAdvisor.appendPendingInput();
 		// The last tool round, if its tools returned their result directly
 		checkpointAdvisor.completeTurn(response);
 		// The reply of the model, with its metadata
 		AssistantMessage reply = Objects.requireNonNull(response.getResult(), "The ChatClient returned no result")
 			.getOutput();
-		conversation.appendMessages(List.of(reply));
-		context.getPipeline().publish(new MessageEvent(context.getPath(), reply));
+		conversation.appendMessages(context, List.of(reply));
 		return output;
 	}
 

@@ -28,7 +28,7 @@ class ExecutionContextExtensionsTests {
 
 	@Test
 	fun `consumeResumeValue returns the value once`() {
-		val ctx = ExecutionContext.root(RunIdentification("123", "456"), ExecutionPipeline.NONE)
+		val ctx = TestContexts.root(RunIdentification("123", "456"))
 		ctx.setResumeValue(listOf("a", "b"))
 
 		assertThat(ctx.consumeResumeValue<List<String>>()).containsExactly("a", "b")

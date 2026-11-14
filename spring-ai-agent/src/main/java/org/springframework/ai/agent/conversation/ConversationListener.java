@@ -42,7 +42,9 @@ public interface ConversationListener extends AgentListener<ConversationEvent> {
 	}
 
 	/**
-	 * Called when a whole message is appended to a conversation.
+	 * Called when a whole message is appended to a conversation of the run, its main
+	 * conversation or the private conversation of a subagent, see
+	 * {@link MessageEvent#mainConversation()}.
 	 * @param event the event
 	 */
 	default void onMessage(MessageEvent event) {

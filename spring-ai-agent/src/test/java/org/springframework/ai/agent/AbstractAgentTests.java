@@ -65,7 +65,7 @@ class AbstractAgentTests {
 	@Test
 	void agentWithoutBuilder() throws Exception {
 		Agent<String, Integer> agent = new AbstractAgent<>("length", null, STRING,
-				ParameterizedTypeReference.forType(Integer.class), Map.of(), ExecutionPipeline.NONE) {
+				ParameterizedTypeReference.forType(Integer.class), Map.of(), TestContexts.EMPTY_PIPELINE) {
 
 			@Override
 			protected Integer execute(String input, ExecutionContext context) {
@@ -80,7 +80,7 @@ class AbstractAgentTests {
 		try (AgentRun<String, Integer> run = agent.run("hello")) {
 			assertThat(run.output()).isEqualTo(5);
 		}
-		ExecutionContext parent = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext parent = TestContexts.root();
 		assertThat(agent.nestedResult("hello", parent, "length").output()).isEqualTo(5);
 	}
 
@@ -136,7 +136,7 @@ class AbstractAgentTests {
 	@Test
 	void nestedResult() {
 		EchoAgent agent = EchoAgent.builder().attribute(TENANT, context -> "acme").build();
-		ExecutionContext parent = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext parent = TestContexts.root();
 
 		AgentRunResult<String> result = agent.nestedResult("hello", parent, "echo",
 				ExecutionContextPropagation.DELEGATED);
@@ -152,8 +152,8 @@ class AbstractAgentTests {
 	@Test
 	void nestedResultMessagesDependOnPropagation() {
 		EchoAgent agent = EchoAgent.builder().build();
-		ExecutionContext parent = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
-		parent.getConversation().appendMessages(List.of(new UserMessage("earlier")));
+		ExecutionContext parent = TestContexts.root();
+		parent.getConversation().appendMessages(parent, List.of(new UserMessage("earlier")));
 
 		AgentRunResult<String> forked = agent.nestedResult("hello", parent, "forked",
 				ExecutionContextPropagation.FORKED);
@@ -169,7 +169,7 @@ class AbstractAgentTests {
 	void nestedResultPublishesAgentLifecycleEvents() {
 		List<AgentEvent> events = new CopyOnWriteArrayList<>();
 		EchoAgent agent = EchoAgent.builder().listener(AgentListener.of(AgentEvent.class, events::add)).build();
-		ExecutionContext parent = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext parent = TestContexts.root();
 
 		agent.nestedResult("hello", parent, "echo");
 
@@ -309,7 +309,8 @@ class AbstractAgentTests {
 		assertThat(base.build().result("hello").output()).isEqualTo("acme: hello");
 		assertThat(copy.build().result("hello").output()).isEqualTo("other: hello");
 		assertThat(base.getName()).isEqualTo("base");
-		assertThat(base.buildPipeline()).isSameAs(ExecutionPipeline.NONE);
+		// No listener, so publishable without being bound to a run
+		base.buildPipeline().assertPublishable();
 	}
 
 	private static <T> List<T> drain(Source<T> source) throws Exception {
@@ -372,8 +373,7 @@ class AbstractAgentTests {
 		@Override
 		protected String execute(String input, ExecutionContext context) {
 			UserMessage request = new UserMessage(input);
-			context.getConversation().appendMessages(List.of(request));
-			context.getPipeline().publish(new MessageEvent(context.getPath(), request));
+			context.getConversation().appendMessages(context, List.of(request));
 			String answer = input;
 			if (this.askConfirmation) {
 				String confirmation = context.consumeResumeValue(STRING);
@@ -390,8 +390,7 @@ class AbstractAgentTests {
 				.content(answer)
 				.properties(context.isStreaming() ? Map.of("streaming", true) : Map.of())
 				.build();
-			context.getConversation().appendMessages(List.of(reply));
-			context.getPipeline().publish(new MessageEvent(context.getPath(), reply));
+			context.getConversation().appendMessages(context, List.of(reply));
 			return answer;
 		}
 

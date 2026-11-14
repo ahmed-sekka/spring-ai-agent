@@ -125,7 +125,7 @@ class NestedAgentFeaturesTests {
 
 	@Test
 	void nestedContextRejectsUnboundListeners() {
-		ExecutionContext parent = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext parent = TestContexts.root();
 		ExecutionPipeline pipeline = ExecutionPipeline.builder()
 			.installListener(AgentListener.of(AgentEvent.class, event -> {
 			}))

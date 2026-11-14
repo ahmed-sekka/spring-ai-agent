@@ -16,20 +16,26 @@
 
 package org.springframework.ai.agent.graph.builtins;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import org.springframework.ai.agent.AgentListener;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.ModelExecutionContext;
 import org.springframework.ai.agent.RunIdentification;
+import org.springframework.ai.agent.TestContexts;
+import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.agent.model.StructuredResponse;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.graph.Node;
 import org.springframework.core.ParameterizedTypeReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * @author Sebastien Deleuze
@@ -45,10 +51,26 @@ class AgentNodesTests {
 			.outputType(String.class)
 			.action((input, ctx) -> input + "@" + ctx.getClass().getSimpleName())
 			.build();
-		ExecutionContext context = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext context = TestContexts.root();
 
 		assertThat(node.getContextType()).isEqualTo(ExecutionContext.class);
 		assertThat(node.execute("in", context)).isEqualTo("in@ExecutionContext");
+	}
+
+	@Test
+	void contributedMessageIsPublished() {
+		Node<String, String> node = AgentNodes.contributeMessage("contribute", String.class, UserMessage::new);
+		List<MessageEvent> events = new ArrayList<>();
+		ExecutionPipeline pipeline = ExecutionPipeline.builder()
+			.installListener(AgentListener.of(MessageEvent.class, events::add))
+			.build();
+
+		pipeline.withListeners(
+				p -> node.execute("hello", ExecutionContext.root(RunIdentification.random(), p).nested("sub")));
+
+		assertThat(events)
+			.extracting(MessageEvent::path, event -> event.message().getText(), MessageEvent::mainConversation)
+			.containsExactly(tuple("sub/", "hello", true));
 	}
 
 	@Test
@@ -58,7 +80,7 @@ class AgentNodesTests {
 			.outputType(String.class)
 			.actionWithModel((input, ctx) -> input + ctx.getClass().getSimpleName())
 			.build();
-		ExecutionContext context = ExecutionContext.root(RunIdentification.random(), ExecutionPipeline.NONE);
+		ExecutionContext context = TestContexts.root();
 
 		assertThat(node.getContextType()).isEqualTo(ModelExecutionContext.class);
 		assertThatIllegalArgumentException().isThrownBy(() -> node.execute("in", context));

@@ -28,12 +28,13 @@ import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.messages.Message;
 
 /**
- * The whole {@link Message messages} of a run, one per {@link MessageEvent}: a pull
- * operator on the consumer thread, adding no thread nor queue, which closes the event
- * stream when closed. At the end of a run ending with a {@link RunInterruptedEvent}, the
- * original {@link InteractionRequiredException} is thrown, since ending silently would
- * look like a success, and a failure of the run is thrown as the original
- * {@link RunException}.
+ * The whole {@link Message messages} appended to the main conversation of a run, one per
+ * {@link MessageEvent} whose {@link MessageEvent#mainConversation()} is {@code true}: a
+ * pull operator on the consumer thread, adding no thread nor queue, which closes the
+ * event stream when closed. At the end of a run ending with a
+ * {@link RunInterruptedEvent}, the original {@link InteractionRequiredException} is
+ * thrown, since ending silently would look like a success, and a failure of the run is
+ * thrown as the original {@link RunException}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -61,7 +62,7 @@ final class MessageSource extends AbstractSource<Message> {
 		// A loop rather than a map, since null means the end of the stream
 		try {
 			while (this.events.receiveNext()) {
-				if (this.events.next() instanceof MessageEvent message) {
+				if (this.events.next() instanceof MessageEvent message && message.mainConversation()) {
 					return message.message();
 				}
 			}

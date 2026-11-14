@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
+import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentGraphs;
@@ -38,6 +39,7 @@ import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Tests for {@link AgentRunResult}.
@@ -120,6 +122,53 @@ class AgentRunResultTests {
 		assertThat(result.messages()).map(Message::getMessageType)
 			.containsExactly(MessageType.USER, MessageType.ASSISTANT);
 		assertUsage(result.usage(), 7, 3);
+	}
+
+	@Test
+	void delegatedSubAgentPublishesItsExchangeOnTheParentPath() throws Exception {
+		Agent<String, String> agent = GraphAgent.builder(graph(AgentNodes.subAgent("research", researcher()))).build();
+		List<MessageEvent> events = new ArrayList<>();
+
+		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+			Source<AgentEvent> source = run.events();
+			while (source.receiveNext()) {
+				if (source.next() instanceof MessageEvent event) {
+					events.add(event);
+				}
+			}
+		}
+
+		// The private conversation of the subagent, then its exchange appended to the
+		// main conversation
+		assertThat(events)
+			.extracting(MessageEvent::path, event -> event.message().getMessageType(), MessageEvent::mainConversation)
+			.containsExactly(tuple("research/", MessageType.USER, false),
+					tuple("research/", MessageType.ASSISTANT, false), tuple("research/", MessageType.TOOL, false),
+					tuple("research/", MessageType.ASSISTANT, false), tuple("", MessageType.USER, true),
+					tuple("", MessageType.ASSISTANT, true));
+	}
+
+	@Test
+	void messagesOfARunOnlyIncludeTheExchangeOfADelegatedSubAgent() throws Exception {
+		Agent<String, String> agent = GraphAgent.builder(graph(AgentNodes.subAgent("research", researcher()))).build();
+		List<Message> messages = new ArrayList<>();
+
+		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+			Source<Message> source = run.messages();
+			while (source.receiveNext()) {
+				messages.add(source.next());
+			}
+		}
+
+		assertThat(messages).extracting(Message::getMessageType, Message::getText)
+			.containsExactly(tuple(MessageType.USER, "Weather in Paris?"),
+					tuple(MessageType.ASSISTANT, "Sunny in Paris"));
+	}
+
+	private static Agent<String, String> researcher() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.reply("Sunny in Paris");
+		return ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).tools(new WeatherTools()).build();
 	}
 
 	private static AgentRunResult<String> result(Agent<String, String> agent, String input, RunIdentification runId,

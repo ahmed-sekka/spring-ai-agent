@@ -30,14 +30,16 @@ import org.springframework.ai.chat.messages.Message;
 public sealed interface ConversationEvent extends AgentEvent {
 
 	/**
-	 * A whole message appended to a conversation by a model call or a tool round, like a
-	 * message sent to the model, its reply or a tool response, published in the order the
-	 * messages are appended.
+	 * A whole message appended to a conversation, like a message sent to the model, its
+	 * reply or a tool response, published by the conversation in the order the messages
+	 * are appended.
 	 *
-	 * @param path the path of the context of the conversation
+	 * @param path the path of the context appending the message
 	 * @param message the message
+	 * @param mainConversation whether the message is appended to the main conversation of
+	 * the run, rather than to the private conversation of a subagent
 	 */
-	record MessageEvent(String path, Message message) implements ConversationEvent {
+	record MessageEvent(String path, Message message, boolean mainConversation) implements ConversationEvent {
 	}
 
 }
