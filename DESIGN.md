@@ -137,6 +137,8 @@ A subagent runs on a context nested in the one of its parent, created by its `cr
 | Propagation | `DELEGATED` by default | `ISOLATED`: the agent only knows what the model passes |
 | Path of the context | The node name | The tool name, after the required `name(..)` and `description(..)` of the agent |
 
+### `ExecutionContext` propagation
+
 An `ExecutionContextPropagation` decides what the conversation of a subagent starts from, and which attributes it overrides. The run identification and pipeline always come from the parent, attributes are inherited, and each context has its own storage. The model, tools and instructions never are inherited.
 
 | Mode | Conversation of the subagent |
@@ -159,6 +161,16 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 - **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and stream of the outer run.
 - **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation, except its `RunHook`s, since it has no run of its own.
 - **Failure and interruption.** An exception fails the node or tool call of the parent. An interrupt reaches the caller of the top-level agent, and resuming re-enters the subagent.
+- 
+### Integration with `ChatClient`
+
+`AgentTools.asToolCallback(agent)` also lets a plain `ChatClient` run any `Agent<I, O>`.
+
+```java
+ChatClient client = ChatClient.builder(chatModel)
+    .defaultTools(AgentTools.asToolCallback(subAgent))   // any Agent<I, O>
+    .build();
+```
 
 ## Features
 
