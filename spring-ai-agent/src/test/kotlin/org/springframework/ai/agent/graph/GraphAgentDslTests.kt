@@ -19,12 +19,12 @@ package org.springframework.ai.agent.graph
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalStateException
 import org.junit.jupiter.api.Test
-import org.springframework.ai.agent.AttributeKey
 import org.springframework.ai.agent.ExecutionContext
 import org.springframework.ai.agent.ExecutionContextPropagation
 import org.springframework.ai.agent.ModelExecutionContext
 import org.springframework.ai.agent.ScriptedChatModel
 import org.springframework.ai.agent.WeatherTools
+import org.springframework.ai.agent.attributeKey
 import org.springframework.ai.agent.graph.builtins.AgentGraphs
 import org.springframework.ai.agent.graph.builtins.AgentNodes
 import org.springframework.ai.agent.model.SimpleModelAccessor
@@ -40,7 +40,7 @@ import org.springframework.core.ParameterizedTypeReference
  */
 class GraphAgentDslTests {
 
-	private val greeting = AttributeKey.of("greeting", String::class.java)
+	private val greeting = attributeKey<String>("greeting")
 
 	@Test
 	fun `graphAgent with nodes with and without context`() {
@@ -143,7 +143,7 @@ class GraphAgentDslTests {
 		val agent = modelGraphAgent<String, List<String>>(chatModel) {
 			val cities = callModelStructured<List<String>>("cities")
 			start then cities
-			transformingEdge(cities, end) { requireNotNull(it.value()) }
+			transformingEdge(cities, end) { it.value() }
 		}
 
 		assertThat(agent.result("Two French cities?").output()).containsExactly("Paris", "Lyon")

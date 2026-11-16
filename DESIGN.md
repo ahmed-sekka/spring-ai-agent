@@ -106,7 +106,7 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
   ```kotlin
   val agent = modelGraphAgent<String, Boolean>(chatModel) {
       instructions("You are a weather forecaster")
-      val forecast = node<String, Forecast>("forecast") { city, ctx -> ctx.callStructured(UserMessage("Forecast in $city"), Forecast::class.java).value() }
+      val forecast = node<String, Forecast>("forecast") { city, ctx -> ctx.callStructured<Forecast>(UserMessage("Forecast in $city")).value() }
       val umbrella = node<Forecast, Boolean>("umbrella") { !it.sunny() }
       start then forecast then umbrella then end
   }
