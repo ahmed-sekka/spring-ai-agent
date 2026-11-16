@@ -17,6 +17,7 @@
 package org.springframework.ai.agent.tools;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.Agent;
@@ -46,8 +47,8 @@ public final class AgentTools {
 	/**
 	 * Adapt the agent to a tool using its name and description.
 	 * <p>
-	 * The input schema is derived from {@code inputType}. Arguments are deserialized to
-	 * the agent input type, and the output is serialized as JSON.
+	 * The input schema is derived from the {@link Agent#getInputType() agent input type}.
+	 * Arguments are deserialized to that type, and the output is serialized as JSON.
 	 * <p>
 	 * If the tool context contains an {@link ExecutionContext}, invoke the agent with
 	 * {@link ExecutionContextPropagation#ISOLATED isolated} propagation under the tool
@@ -57,8 +58,8 @@ public final class AgentTools {
 	 * @see Agent#nestedResult(Object, ExecutionContext, String,
 	 * ExecutionContextPropagation)
 	 */
-	public static <I, O> ToolCallback asToolCallback(Agent<I, O> agent, Class<I> inputType) {
-		return new AgentToolCallback<>(agent, inputType);
+	public static <I, O> ToolCallback asToolCallback(Agent<I, O> agent) {
+		return new AgentToolCallback<>(agent);
 	}
 
 	private static final class AgentToolCallback<I, O> implements ToolCallback {
@@ -67,21 +68,20 @@ public final class AgentTools {
 
 		private final Agent<I, O> agent;
 
-		private final Class<I> inputType;
+		private final JavaType inputType;
 
 		private final ToolDefinition toolDefinition;
 
-		AgentToolCallback(Agent<I, O> agent, Class<I> inputType) {
+		AgentToolCallback(Agent<I, O> agent) {
 			Assert.notNull(agent, "agent must not be null");
 			Assert.hasText(agent.getName(), "agent must have a name to be exposed as a tool");
 			Assert.hasText(agent.getDescription(), "agent must have a description to be exposed as a tool");
-			Assert.notNull(inputType, "inputType must not be null");
 			this.agent = agent;
-			this.inputType = inputType;
+			this.inputType = jsonMapper.constructType(agent.getInputType().getType());
 			this.toolDefinition = ToolDefinition.builder()
 				.name(agent.getName())
 				.description(agent.getDescription())
-				.inputSchema(JsonSchemaGenerator.generateForType(inputType))
+				.inputSchema(JsonSchemaGenerator.generateForType(agent.getInputType().getType()))
 				.build();
 		}
 

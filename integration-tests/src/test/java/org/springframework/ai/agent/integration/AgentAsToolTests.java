@@ -82,7 +82,7 @@ class AgentAsToolTests {
 			.name("translator")
 			.description("Translates text to a target language")
 			.build();
-		ToolCallback translatorTool = AgentTools.asToolCallback(translator, TranslationRequest.class);
+		ToolCallback translatorTool = AgentTools.asToolCallback(translator);
 
 		// The parent agent, whose model decides to call the translator
 		ScriptedChatModel chatModel = new ScriptedChatModel()

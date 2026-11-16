@@ -130,7 +130,7 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
 
 A subagent runs on a context nested in the one of its parent, created by its `createNestedContext(..)`, `ExecutionContext.nested(parent, pipeline, name, propagation)` by default, in two ways:
 
-| | `AgentNodes.subAgent(name, agent[, propagation])` | `AgentTools.asToolCallback(agent, inputType)` |
+| | `AgentNodes.subAgent(name, agent[, propagation])` | `AgentTools.asToolCallback(agent)` |
 |---|---|---|
 | Who decides to call it | The *graph* | The *model* of the parent agent |
 | Input and output | The typed input and output of the agent | JSON arguments chosen by the model, the output serialized as JSON |

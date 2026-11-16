@@ -50,13 +50,13 @@ public interface Agent<I, O> {
 
 	/**
 	 * Return the agent name, or {@code null} if none was specified.
-	 * @see org.springframework.ai.agent.tools.AgentTools#asToolCallback(Agent, Class)
+	 * @see org.springframework.ai.agent.tools.AgentTools#asToolCallback(Agent)
 	 */
 	@Nullable String getName();
 
 	/**
 	 * Return the agent description, or {@code null} if none was specified.
-	 * @see org.springframework.ai.agent.tools.AgentTools#asToolCallback(Agent, Class)
+	 * @see org.springframework.ai.agent.tools.AgentTools#asToolCallback(Agent)
 	 */
 	@Nullable String getDescription();
 

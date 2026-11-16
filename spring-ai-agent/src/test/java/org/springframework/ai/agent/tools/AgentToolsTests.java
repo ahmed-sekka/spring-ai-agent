@@ -88,7 +88,7 @@ class AgentToolsTests {
 					this.events.add(event.getClass().getSimpleName() + "@" + event.path());
 				}
 			}))
-			.build(), TranslationRequest.class);
+			.build());
 	}
 
 	record TranslationRequest(String text, String language) {
