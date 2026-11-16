@@ -97,21 +97,6 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
   // g.edge(g.start, umbrella) does not compile: the String input is not a Forecast
   ```
 
-  ```kotlin
-  val umbrella = AgentNodes.builder("umbrella").inputType<Forecast>().outputType<Boolean>().action { !it.sunny() }.build()
-  ```
-
-  The Kotlin `graph<I, O> { }` DSL builds a full graph without builders. It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`. The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`. Both provide `subAgent(name, agent[, propagation])` and `subgraph(name, graph)`. Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
-
-  ```kotlin
-  val agent = modelGraphAgent<String, Boolean>(chatModel) {
-      instructions("You are a weather forecaster")
-      val forecast = node<String, Forecast>("forecast") { city, ctx -> ctx.callStructured<Forecast>(UserMessage("Forecast in $city")).value() }
-      val umbrella = node<Forecast, Boolean>("umbrella") { !it.sunny() }
-      start then forecast then umbrella then end
-  }
-  ```
-
 - A linear graph is built with `Graph.sequence(firstNode).then(node)…build()`, and `transform(fn)` converts the value between two steps. A sequence starting with a conversion needs `Graph.sequence().inputType(..)`, and one ending with a conversion needs `outputType(..)`, since the result type of a function is not known at runtime. Nodes keep the edges of their graph, so a node appears once in a sequence and a builder builds once.
 
   ```java
@@ -125,6 +110,19 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
 
 - **Built-in nodes**: `AgentNodes.callModel(..)`, `callModelStructured(..)`, `executeToolCalls(..)`, `sendToolResults(..)` and `AgentGraphs.toolCallLoop([outputType])` need a model, while `AgentNodes.subAgent(..)`, `contributeMessage(..)` and `interrupt(..)` do not, and `subgraph(..)` needs what its graph needs. The structured `toolCallLoop(Forecast.class)` ends on the converted value of the final answer.
 - **`AgentNodes.subgraph(name, graph)`** walks a fragment of the same agent on a `nested(name)` context, sharing its model, tools, instructions, conversation, attributes and pipeline, with its own storage. Its boundaries are the `Node*Event`s of its node. **`AgentNodes.subAgent(..)`** runs a [subagent](#subagents) instead.
+
+### Kotlin DSL
+
+The Kotlin `graph<I, O> { }` DSL builds a full graph without builders. It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`. The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`. Both provide `subAgent(name, agent[, propagation])` and `subgraph(name, graph)`. Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
+
+  ```kotlin
+  val agent = modelGraphAgent<String, Boolean>(chatModel) {
+      instructions("You are a weather forecaster")
+      val forecast = node<String, Forecast>("forecast") { city, ctx -> ctx.callStructured<Forecast>(UserMessage("Forecast in $city")).value() }
+      val umbrella = node<Forecast, Boolean>("umbrella") { !it.sunny() }
+      start then forecast then umbrella then end
+  }
+  ```
 
 ## Subagents
 
