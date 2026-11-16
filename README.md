@@ -42,6 +42,7 @@ The tests run offline with a `ScriptedChatModel`: replace it with a real `ChatMo
 | Use case | Test class |
 | --- | --- |
 | A `ChatClientAgent`, a `GraphAgent`, and a `ModelGraphAgent` with a custom node driving the model and tools | `HelloAgentsTests`, and `HelloAgentsKotlinTests` for the Kotlin variant |
+| Agents built with the type-safe Kotlin `graphAgent { }` and `modelGraphAgent { }` DSLs: a branching graph, a tool call loop with a cycle, a custom node driving the model, a subagent and a subgraph | `GraphDslKotlinTests` |
 | Structured output with a node, a `ModelGraphAgent` and a `ChatClientAgent` | `StructuredOutputTests` |
 | An agent exposed as a tool with `AgentTools`, running nested in the parent with its attributes, like the authenticated caller the model can not forge | `AgentAsToolTests` |
 | An orchestrator running a graph-based researcher, then a `ChatClientAgent` reviewer, and an agent as one step of a deterministic workflow | `MultiAgentCompositionTests` |

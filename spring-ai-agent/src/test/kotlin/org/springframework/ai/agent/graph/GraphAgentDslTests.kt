@@ -1,0 +1,211 @@
+/*
+ * Copyright 2023-present the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.springframework.ai.agent.graph
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatIllegalStateException
+import org.junit.jupiter.api.Test
+import org.springframework.ai.agent.AttributeKey
+import org.springframework.ai.agent.ExecutionContext
+import org.springframework.ai.agent.ExecutionContextPropagation
+import org.springframework.ai.agent.ModelExecutionContext
+import org.springframework.ai.agent.ScriptedChatModel
+import org.springframework.ai.agent.WeatherTools
+import org.springframework.ai.agent.graph.builtins.AgentGraphs
+import org.springframework.ai.agent.graph.builtins.AgentNodes
+import org.springframework.ai.agent.model.SimpleModelAccessor
+import org.springframework.ai.chat.messages.SystemMessage
+import org.springframework.ai.chat.messages.UserMessage
+import org.springframework.ai.graph.graph
+import org.springframework.core.ParameterizedTypeReference
+
+/**
+ * Tests for [graphAgent] and [modelGraphAgent].
+ *
+ * @author Sebastien Deleuze
+ */
+class GraphAgentDslTests {
+
+	private val greeting = AttributeKey.of("greeting", String::class.java)
+
+	@Test
+	fun `graphAgent with nodes with and without context`() {
+		lateinit var greet: org.springframework.ai.graph.Node<String, String>
+		val agent: GraphAgent<String, String> = graphAgent {
+			name("greeter")
+			description("Greets people")
+			attribute(greeting) { "Hello" }
+			val trim = node<String, String>("trim") { it.trim() }
+			greet = node("greet") { name, ctx -> "${ctx.getAttribute(greeting)} $name" }
+			start then trim then greet then end
+		}
+
+		assertThat(agent.name).isEqualTo("greeter")
+		assertThat(agent.description).isEqualTo("Greets people")
+		assertThat(greet.contextType).isEqualTo(ExecutionContext::class.java)
+		assertThat(agent.graph.inputType).isEqualTo(object : ParameterizedTypeReference<String>() {})
+		assertThat(agent.result("  Bob ").output()).isEqualTo("Hello Bob")
+	}
+
+	@Test
+	fun `graphAgent with generic types`() {
+		val agent = graphAgent<List<String>, Map<String, Int>> {
+			val lengths = node<List<String>, Map<String, Int>>("lengths") { words -> words.associateWith { it.length } }
+			start then lengths then end
+		}
+
+		assertThat(agent.graph.inputType).isEqualTo(object : ParameterizedTypeReference<List<String>>() {})
+		assertThat(agent.graph.outputType).isEqualTo(object : ParameterizedTypeReference<Map<String, Int>>() {})
+		assertThat(agent.result(listOf("a", "bcd")).output()).containsExactlyEntriesOf(mapOf("a" to 1, "bcd" to 3))
+	}
+
+	@Test
+	fun `graphAgent with a node created outside of the DSL needing a model`() {
+		assertThatIllegalStateException().isThrownBy {
+			graphAgent<String, String> {
+				val callModel = AgentNodes.callModel("callModel")
+				start then callModel
+				transformingEdge(callModel, end) { it.text.orEmpty() }
+			}
+		}.withMessageContaining("ModelGraphAgent")
+	}
+
+	@Test
+	fun `modelGraphAgent with a node driving the model`() {
+		val chatModel = ScriptedChatModel().replyWithToolCall("getWeather", """{"city":"Paris"}""")
+			.reply("Sunny in Paris")
+		val weatherTools = WeatherTools()
+		lateinit var ask: org.springframework.ai.graph.Node<String, String>
+
+		val agent: ModelGraphAgent<String, String> = modelGraphAgent(chatModel) {
+			name("weather")
+			tools(weatherTools)
+			instructions("Answer briefly")
+			ask = node("ask") { question, ctx ->
+				var reply = ctx.call(UserMessage(question))
+				if (reply.hasToolCalls()) {
+					reply = ctx.call(ctx.executeToolCalls(reply.toolCalls))
+				}
+				reply.text.orEmpty()
+			}
+			start then ask then end
+		}
+
+		assertThat(agent.name).isEqualTo("weather")
+		assertThat(ask.contextType).isEqualTo(ModelExecutionContext::class.java)
+		assertThat(agent.result("Weather in Paris?").output()).isEqualTo("Sunny in Paris")
+		assertThat(weatherTools.invocations).hasValue(1)
+		assertThat(chatModel.lastPrompt().instructions.first()).isInstanceOf(SystemMessage::class.java)
+		assertThat(chatModel.lastPrompt().instructions.first().text).isEqualTo("Answer briefly")
+	}
+
+	@Test
+	fun `modelGraphAgent with built-in nodes`() {
+		val chatModel = ScriptedChatModel().replyWithToolCall("getWeather", """{"city":"Paris"}""")
+			.reply("Sunny in Paris")
+		val weatherTools = WeatherTools()
+
+		val agent = modelGraphAgent<String, String>(SimpleModelAccessor(chatModel)) {
+			tools(weatherTools)
+			val callModel = callModel("callModel")
+			val executeToolCalls = executeToolCalls("executeToolCalls")
+			val sendToolResults = sendToolResults("sendToolResults")
+			start then callModel
+			transformingEdge(callModel, executeToolCalls, condition = { it.hasToolCalls() }) { it.toolCalls }
+			transformingEdge(callModel, end) { it.text.orEmpty() }
+			executeToolCalls then sendToolResults
+			transformingEdge(sendToolResults, executeToolCalls, condition = { it.hasToolCalls() }) { it.toolCalls }
+			transformingEdge(sendToolResults, end) { it.text.orEmpty() }
+		}
+
+		assertThat(agent.result("Weather in Paris?").output()).isEqualTo("Sunny in Paris")
+		assertThat(weatherTools.invocations).hasValue(1)
+	}
+
+	@Test
+	fun `modelGraphAgent with a structured built-in node`() {
+		val chatModel = ScriptedChatModel().reply("""["Paris","Lyon"]""")
+
+		val agent = modelGraphAgent<String, List<String>>(chatModel) {
+			val cities = callModelStructured<List<String>>("cities")
+			start then cities
+			transformingEdge(cities, end) { requireNotNull(it.value()) }
+		}
+
+		assertThat(agent.result("Two French cities?").output()).containsExactly("Paris", "Lyon")
+	}
+
+	@Test
+	fun `graphAgent with a subAgent`() {
+		val shout = graphAgent<String, String> {
+			name("shout")
+			start then node<String, String>("upper") { "${it.uppercase()}!" } then end
+		}
+		lateinit var delegated: org.springframework.ai.graph.Node<String, String>
+		lateinit var isolated: org.springframework.ai.graph.Node<String, String>
+		val agent = graphAgent<String, String> {
+			delegated = subAgent("delegated", shout)
+			isolated = subAgent("isolated", shout, ExecutionContextPropagation.ISOLATED)
+			edge(start, delegated) { it.isNotEmpty() }
+			edge(start, isolated)
+			delegated then end
+			isolated then end
+		}
+
+		assertThat(delegated.contextType).isEqualTo(ExecutionContext::class.java)
+		assertThat(agent.result("hello").output()).isEqualTo("HELLO!")
+		assertThat(agent.result("").output()).isEqualTo("!")
+	}
+
+	@Test
+	fun `graphAgent with a subgraph`() {
+		val trimAndCount = graph<String, Int> {
+			start then node<String, String>("trim") { it.trim() } then node<String, Int>("length") { it.length } then end
+		}
+		val agent = graphAgent<String, Int> {
+			start then subgraph("trimAndCount", trimAndCount) then end
+		}
+
+		assertThat(agent.result("  hello  ").output()).isEqualTo(5)
+	}
+
+	@Test
+	fun `graphAgent with a subgraph needing a model`() {
+		assertThatIllegalStateException().isThrownBy {
+			graphAgent<String, String> {
+				start then subgraph("loop", AgentGraphs.toolCallLoop()) then end
+			}
+		}.withMessageContaining("ModelGraphAgent")
+	}
+
+	@Test
+	fun `modelGraphAgent with a subgraph needing a model`() {
+		val chatModel = ScriptedChatModel().replyWithToolCall("getWeather", """{"city":"Paris"}""")
+			.reply("Sunny in Paris")
+		val weatherTools = WeatherTools()
+
+		val agent = modelGraphAgent<String, String>(chatModel) {
+			tools(weatherTools)
+			val loop = subgraph("loop", AgentGraphs.toolCallLoop())
+			start then loop then node<String, String>("shout") { "${it.uppercase()}!" } then end
+		}
+
+		assertThat(agent.result("Weather in Paris?").output()).isEqualTo("SUNNY IN PARIS!")
+		assertThat(weatherTools.invocations).hasValue(1)
+	}
+
+}
