@@ -132,6 +132,13 @@ public final class ExecutionContextPropagation {
 	}
 
 	/**
+	 * Return whether completing updates the parent context, like {@link #DELEGATED}.
+	 */
+	boolean updatesParentOnCompletion() {
+		return this.completion != null;
+	}
+
+	/**
 	 * The attributes overridden by a context nested in {@code parent}.
 	 */
 	Map<AttributeKey<?>, Object> attributes(ExecutionContext parent) {

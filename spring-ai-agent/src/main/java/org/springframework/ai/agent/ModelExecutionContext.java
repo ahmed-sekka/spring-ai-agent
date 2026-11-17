@@ -88,8 +88,9 @@ public final class ModelExecutionContext extends ExecutionContext {
 		this.instructions = instructions;
 	}
 
-	private ModelExecutionContext(ModelExecutionContext parent, String name) {
-		super(parent, name);
+	private ModelExecutionContext(ModelExecutionContext parent, String name,
+			@Nullable ExecutionContextPropagation propagation) {
+		super(parent, name, propagation);
 		this.modelAccessor = parent.modelAccessor;
 		this.toolsContext = parent.toolsContext;
 		this.instructions = parent.instructions;
@@ -169,7 +170,17 @@ public final class ModelExecutionContext extends ExecutionContext {
 	 */
 	@Override
 	public ModelExecutionContext nested(String name) {
-		return new ModelExecutionContext(this, name);
+		return nested(name, null);
+	}
+
+	/**
+	 * Create a context nested in this one for a subgraph or a parallel branch, with the
+	 * same model, tools and instructions as this context, see
+	 * {@link ExecutionContext#nested(String, ExecutionContextPropagation)}.
+	 */
+	@Override
+	protected ModelExecutionContext nested(String name, @Nullable ExecutionContextPropagation propagation) {
+		return new ModelExecutionContext(this, name, propagation);
 	}
 
 	/**

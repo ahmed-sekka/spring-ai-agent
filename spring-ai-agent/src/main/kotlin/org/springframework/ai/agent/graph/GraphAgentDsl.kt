@@ -184,6 +184,34 @@ abstract class AbstractGraphAgentDsl<I : Any, O : Any, C : ExecutionContext, B :
 				payload)
 
 	/**
+	 * Create a node executing [nodes] concurrently until [policy] selects some of them,
+	 * like in `parallel("reviews", SelectionPolicy.all(), security, style)`, and returning
+	 * the outputs of the selected nodes in declaration order, the other ones being
+	 * cancelled.
+	 * @param T the input type of the nodes
+	 * @param R the output type of the nodes
+	 * @see AgentNodes.parallel
+	 */
+	fun <T : Any, R : Any> parallel(name: String, policy: SelectionPolicy<R>, vararg nodes: Node<T, R>,
+			propagation: ExecutionContextPropagation = ExecutionContextPropagation.FORKED): Node<T, List<R>> =
+		AgentNodes.parallel(name, nodes.toList(), policy, propagation)
+
+	/**
+	 * Create a node executing [nodes] concurrently until [policy] selects some of them,
+	 * and combining the outputs of the selected nodes, in declaration order, like in
+	 * `parallel("vote", SelectionPolicy.all(), a, b, c) { votes -> majority(votes) }`.
+	 * @param T the input type of the nodes
+	 * @param O the output type of the nodes, possibly a supertype of theirs
+	 * @param R the combined output type, possibly generic
+	 * @see AgentNodes.parallel
+	 */
+	inline fun <T : Any, O : Any, reified R : Any> parallel(name: String, policy: SelectionPolicy<O>,
+			vararg nodes: Node<T, out O>, propagation: ExecutionContextPropagation = ExecutionContextPropagation.FORKED,
+			noinline combiner: (List<O>) -> R): Node<T, R> =
+		AgentNodes.parallel(name, nodes.toList(), policy, propagation, combiner,
+				object : ParameterizedTypeReference<R>() {})
+
+	/**
 	 * Set the [name][org.springframework.ai.agent.Agent.getName] of the agent.
 	 * @see AbstractAgentBuilder.name
 	 */

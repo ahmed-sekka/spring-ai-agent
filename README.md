@@ -81,6 +81,7 @@ The tests run offline with a `ScriptedChatModel`: replace it with a real `ChatMo
 | Structured output with a node, a `ModelGraphAgent` and a `ChatClientAgent` | `StructuredOutputTests` |
 | An agent exposed as a tool with `AgentTools`, running nested in the parent with its attributes, like the authenticated caller the model can not forge | `AgentAsToolTests` |
 | An orchestrator running a graph-based researcher, then a `ChatClientAgent` reviewer, and an agent as one step of a deterministic workflow | `MultiAgentCompositionTests` |
+| Running steps at once, then joining them: research subagents, and model calls whose streamed deltas are told apart by path | `ParallelTests` |
 | The advisors of a `ChatClient` applied to a graph, and the features of a `ChatClientAgent`, both reading the attributes of the run | `ChatClientAdvisorsAndEventsTests` |
 | Asynchronous runs: frames with model streaming, messages, custom progress events, a multi-agent run, and the tool loop of a `ChatClientAgent` | `AsynchronousRunTests` |
 | A trip planner running a researcher and a `ChatClientAgent` packer under their own propagation, resumed inside the researcher after a model failure | `TripPlannerTests` |

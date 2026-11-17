@@ -24,6 +24,10 @@
  * its nodes call through a {@link org.springframework.ai.agent.ModelExecutionContext}.
  * Node actions choose the context type they need, and building an agent from a graph with
  * nodes needing a context the agent does not provide fails.
+ * <p>
+ * For parallel execution, see
+ * {@link org.springframework.ai.agent.graph.builtins.AgentNodes#parallel(String, java.util.List, org.springframework.ai.agent.graph.SelectionPolicy)
+ * AgentNodes.parallel}.
  */
 @NullMarked
 package org.springframework.ai.agent.graph;

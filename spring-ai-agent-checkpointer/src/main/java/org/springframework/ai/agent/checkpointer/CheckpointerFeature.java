@@ -25,11 +25,13 @@ import org.springframework.ai.agent.AttributeKey;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.Feature;
+import org.springframework.ai.agent.ParallelExecution;
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunHook;
 import org.springframework.ai.agent.chatclient.TurnHook;
 import org.springframework.ai.agent.graph.NodeInterceptor;
 import org.springframework.ai.agent.graph.NodeResumeState;
+import org.springframework.ai.agent.graph.SelectionPolicy;
 import org.springframework.ai.graph.Node;
 import org.springframework.util.Assert;
 
@@ -46,6 +48,11 @@ import org.springframework.util.Assert;
  * An interrupted run resumes from its latest snapshot, executing again the step that
  * interrupted it, so it can only be resumed if a graph node or a tool round completed
  * before the interruption.
+ *
+ * <p>
+ * {@link org.springframework.ai.agent.graph.builtins.AgentNodes#parallel(String, java.util.List, SelectionPolicy)
+ * Parallel nodes} are atomic: no snapshot is saved within their branches, so they are
+ * executed again as a whole on resume.
  *
  * <p>
  * Enable exactly one instance on the top-level agent. Enabling this feature only on a
@@ -110,7 +117,7 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 	@Override
 	public Object aroundNode(Joinpoint jp, Node<Object, Object> node, Object input, ExecutionContext context) {
 		Object output = jp.proceed(node, input, context);
-		if (startedRun(context)) {
+		if (snapshots(context)) {
 			persistSnapshotOfSuccessfulNodeExecution(node.getName(), output, context);
 		}
 		return output;
@@ -139,7 +146,7 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 
 	@Override
 	public void onTurnProgress(String step, ExecutionContext context) {
-		if (startedRun(context)) {
+		if (snapshots(context)) {
 			persistSnapshotOfTurnProgress(step, context);
 		}
 	}
@@ -152,6 +159,15 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 	 */
 	private boolean startedRun(ExecutionContext context) {
 		return context.getRoot().getAttribute(ACTIVE) == this;
+	}
+
+	/**
+	 * Whether this feature snapshots the steps completed on the given context: if it
+	 * {@link #startedRun started the run}, outside of parallel branches, which are
+	 * executed again as a whole on resume.
+	 */
+	private boolean snapshots(ExecutionContext context) {
+		return startedRun(context) && context.getAttribute(ParallelExecution.BRANCH) == null;
 	}
 
 	private void persistSnapshotOfTurnProgress(String step, ExecutionContext context) {

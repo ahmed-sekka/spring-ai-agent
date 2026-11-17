@@ -19,8 +19,10 @@ package org.springframework.ai.agent.test;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
@@ -42,6 +44,9 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
  * A {@link ChatModel} test double that replies with scripted messages and records the
  * prompts it receives. When {@link #stream(Prompt) streaming}, the text of each reply is
  * split into one chunk per word, the tool calls coming with the last chunk.
+ * <p>
+ * Thread-safe: concurrent calls, in no deterministic order, are best answered with
+ * {@link #replyWhen(String, Supplier) routed replies}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -52,9 +57,11 @@ public class ScriptedChatModel implements ChatModel {
 
 	private final Deque<Supplier<AssistantMessage>> replies = new ArrayDeque<>();
 
-	private final List<Prompt> prompts = new ArrayList<>();
+	private final List<RoutedReply> routedReplies = new ArrayList<>();
 
-	private @Nullable Usage usage;
+	private final List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+	private volatile @Nullable Usage usage;
 
 	/**
 	 * Reply to the corresponding call with an assistant message with the given text.
@@ -70,7 +77,7 @@ public class ScriptedChatModel implements ChatModel {
 	 * @param reply the reply
 	 * @return this model, for chaining
 	 */
-	public ScriptedChatModel reply(AssistantMessage reply) {
+	public synchronized ScriptedChatModel reply(AssistantMessage reply) {
 		this.replies.add(() -> reply);
 		return this;
 	}
@@ -81,7 +88,7 @@ public class ScriptedChatModel implements ChatModel {
 	 * @param arguments the JSON arguments of the tool call
 	 * @return this model, for chaining
 	 */
-	public ScriptedChatModel replyWithToolCall(String toolName, String arguments) {
+	public synchronized ScriptedChatModel replyWithToolCall(String toolName, String arguments) {
 		ToolCall toolCall = new ToolCall("call-" + (this.replies.size() + 1), "function", toolName, arguments);
 		AssistantMessage reply = AssistantMessage.builder()
 			.content("")
@@ -89,6 +96,31 @@ public class ScriptedChatModel implements ChatModel {
 			.toolCalls(List.of(toolCall))
 			.build();
 		this.replies.add(() -> reply);
+		return this;
+	}
+
+	/**
+	 * Reply with the given text to the first call whose prompt contains
+	 * {@code promptContaining}, the other calls getting the replies of
+	 * {@link #reply(String)} in order.
+	 * @param promptContaining the text the prompt of the call contains
+	 * @param text the text of the reply
+	 * @return this model, for chaining
+	 */
+	public ScriptedChatModel replyWhen(String promptContaining, String text) {
+		AssistantMessage reply = new AssistantMessage(text);
+		return replyWhen(promptContaining, () -> reply);
+	}
+
+	/**
+	 * Variant of {@link #replyWhen(String, String)} with a reply computed on call, which
+	 * may block or throw.
+	 * @param promptContaining the text the prompt of the call contains
+	 * @param reply the supplier of the reply
+	 * @return this model, for chaining
+	 */
+	public synchronized ScriptedChatModel replyWhen(String promptContaining, Supplier<AssistantMessage> reply) {
+		this.routedReplies.add(new RoutedReply(promptContaining, reply));
 		return this;
 	}
 
@@ -108,7 +140,7 @@ public class ScriptedChatModel implements ChatModel {
 	 * @param message the message of the {@link IllegalStateException} thrown
 	 * @return this model, for chaining
 	 */
-	public ScriptedChatModel failure(String message) {
+	public synchronized ScriptedChatModel failure(String message) {
 		this.replies.add(() -> {
 			throw new IllegalStateException(message);
 		});
@@ -122,19 +154,31 @@ public class ScriptedChatModel implements ChatModel {
 
 	private AssistantMessage nextReply(Prompt prompt) {
 		this.prompts.add(prompt);
-		Supplier<AssistantMessage> reply = this.replies.poll();
+		Supplier<AssistantMessage> reply = pollReply(prompt);
 		if (reply == null) {
 			throw new IllegalStateException("No more scripted replies, received " + prompt);
 		}
+		// Outside of the lock, since the reply may block
 		return reply.get();
 	}
 
+	private synchronized @Nullable Supplier<AssistantMessage> pollReply(Prompt prompt) {
+		for (Iterator<RoutedReply> iterator = this.routedReplies.iterator(); iterator.hasNext();) {
+			RoutedReply routed = iterator.next();
+			if (prompt.getContents().contains(routed.promptContaining())) {
+				iterator.remove();
+				return routed.reply();
+			}
+		}
+		return this.replies.poll();
+	}
+
 	private ChatResponse response(AssistantMessage message, boolean withUsage) {
-		if (this.usage == null || !withUsage) {
+		Usage usage = this.usage;
+		if (usage == null || !withUsage) {
 			return new ChatResponse(List.of(new Generation(message)));
 		}
-		return new ChatResponse(List.of(new Generation(message)),
-				ChatResponseMetadata.builder().usage(this.usage).build());
+		return new ChatResponse(List.of(new Generation(message)), ChatResponseMetadata.builder().usage(usage).build());
 	}
 
 	@Override
@@ -185,6 +229,9 @@ public class ScriptedChatModel implements ChatModel {
 	 */
 	public Prompt lastPrompt() {
 		return this.prompts.get(this.prompts.size() - 1);
+	}
+
+	private record RoutedReply(String promptContaining, Supplier<AssistantMessage> reply) {
 	}
 
 }

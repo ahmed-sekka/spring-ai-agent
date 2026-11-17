@@ -16,12 +16,17 @@
 
 package org.springframework.ai.agent;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
+import io.spring.streamsource.BlockingQueueExchange;
 import io.spring.streamsource.Sink;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -183,6 +188,112 @@ class RunPublisherTests {
 		assertThat(streamSink.received).containsExactly(new TestEvent("first"));
 		assertThat(streamSink.completed).isFalse();
 		assertThat(streamSink.failure).isSameAs(failure);
+	}
+
+	@Test
+	@Timeout(10)
+	void publishingFromAnInterruptedThreadLeavesTheListenersAndTheStreamToTheOtherThreads() throws Exception {
+		List<AgentEvent> received = new CopyOnWriteArrayList<>();
+		BlockingQueueExchange<AgentEvent> stream = new BlockingQueueExchange<>(4);
+		RunPublisher publisher = RunPublisher.start(List.of(AgentListener.of(AgentEvent.class, received::add)), stream);
+		AtomicReference<RuntimeException> failure = new AtomicReference<>();
+		AtomicBoolean interruptedAfter = new AtomicBoolean();
+
+		// Like a cancelled parallel branch
+		Thread cancelled = new Thread(() -> {
+			Thread.currentThread().interrupt();
+			try {
+				publisher.publish(new TestEvent("cancelled"));
+			}
+			catch (RuntimeException ex) {
+				failure.set(ex);
+			}
+			interruptedAfter.set(Thread.currentThread().isInterrupted());
+		});
+		cancelled.start();
+		cancelled.join();
+		publisher.publish(new TestEvent("next"));
+		publisher.end(null);
+
+		assertThat(failure.get()).isInstanceOf(RunCancellationException.class);
+		assertThat(interruptedAfter).isTrue();
+		assertThat(received).containsExactly(new TestEvent("next"));
+		assertThat(stream.receiveNext()).isTrue();
+		assertThat(stream.next()).isEqualTo(new TestEvent("next"));
+		// Completed normally
+		assertThat(stream.receiveNext()).isFalse();
+	}
+
+	@Test
+	@Timeout(10)
+	void interruptingAThreadBlockedOnAFullStreamLeavesTheStreamOpen() throws Exception {
+		BlockingQueueExchange<AgentEvent> stream = new BlockingQueueExchange<>(1);
+		RunPublisher publisher = RunPublisher.start(List.of(), stream);
+		AtomicReference<RuntimeException> failure = new AtomicReference<>();
+		publisher.publish(new TestEvent("first"));
+
+		// Like a parallel branch cancelled while blocked on the stream
+		Thread blocked = new Thread(() -> {
+			try {
+				publisher.publish(new TestEvent("blocked"));
+			}
+			catch (RuntimeException ex) {
+				failure.set(ex);
+			}
+		});
+		blocked.start();
+		while (blocked.getState() != Thread.State.WAITING) {
+			Thread.onSpinWait();
+		}
+		blocked.interrupt();
+		blocked.join();
+
+		assertThat(failure.get()).isInstanceOf(CancellationException.class);
+		assertThat(stream.receiveNext()).isTrue();
+		assertThat(stream.next()).isEqualTo(new TestEvent("first"));
+		publisher.publish(new TestEvent("third"));
+		publisher.end(null);
+		assertThat(stream.receiveNext()).isTrue();
+		assertThat(stream.next()).isEqualTo(new TestEvent("third"));
+		assertThat(stream.receiveNext()).isFalse();
+	}
+
+	@Test
+	@Timeout(10)
+	void concurrentPublishersReachTheListenersAndTheStreamInTheSameOrder() throws Exception {
+		List<AgentEvent> received = new CopyOnWriteArrayList<>();
+		RecordingSink streamSink = new RecordingSink();
+		RunPublisher publisher = RunPublisher.start(List.of(AgentListener.of(AgentEvent.class, received::add)),
+				streamSink);
+		CountDownLatch start = new CountDownLatch(1);
+		List<Thread> threads = new ArrayList<>();
+		for (int i = 0; i < 4; i++) {
+			String name = "thread-" + i;
+			Thread thread = new Thread(() -> {
+				try {
+					start.await();
+					for (int j = 0; j < 100; j++) {
+						publisher.publish(new TestEvent(name + "/" + j));
+					}
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+			});
+			thread.start();
+			threads.add(thread);
+		}
+		start.countDown();
+		for (Thread thread : threads) {
+			thread.join();
+		}
+		publisher.end(null);
+
+		assertThat(received).hasSize(400);
+		assertThat(streamSink.received).containsExactlyElementsOf(received);
+		// Each thread publishes its events in order
+		assertThat(received.stream().map(AgentEvent::path).filter(path -> path.startsWith("thread-0/")))
+			.containsExactlyElementsOf(IntStream.range(0, 100).mapToObj(j -> "thread-0/" + j).toList());
 	}
 
 	private record TestEvent(String path) implements AgentEvent {
