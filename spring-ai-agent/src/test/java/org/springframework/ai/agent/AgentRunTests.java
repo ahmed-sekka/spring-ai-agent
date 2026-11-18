@@ -99,7 +99,7 @@ class AgentRunTests {
 	void withoutStreamingPublishesOnlyCompleteFrames() throws Exception {
 		Agent<String, String> agent = toolLoopAgent(new ScriptedChatModel().reply("Sunny in Paris"));
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?", newRunId(), false)) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?", newRunId(), false)) {
 			assertThat(run.isStreaming()).isFalse();
 			assertThat(drain(run.events())).filteredOn(ModelFrameEvent.class::isInstance)
 				.map(AgentRunTests::describe)
@@ -113,7 +113,7 @@ class AgentRunTests {
 		RunIdentification runId = newRunId();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?", runId)) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?", runId)) {
 			events = drain(run.events());
 		}
 
@@ -143,7 +143,7 @@ class AgentRunTests {
 			.build();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			events = drain(run.events());
 		}
 
@@ -167,7 +167,7 @@ class AgentRunTests {
 		Agent<String, String> agent = toolLoopAgent(chatModel);
 
 		String invoked = agent.result("Weather in Paris?").output();
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			assertThat(run.output()).isEqualTo(invoked).isEqualTo("Sunny in Paris");
 		}
 	}
@@ -176,7 +176,7 @@ class AgentRunTests {
 	void runIsClaimedOnce() {
 		Agent<String, String> agent = toolLoopAgent(new ScriptedChatModel().reply("Sunny in Paris"));
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			run.events();
 			assertThatIllegalStateException().isThrownBy(run::messages).withMessageContaining("'events'");
 			assertThatIllegalStateException().isThrownBy(run::output);
@@ -190,7 +190,7 @@ class AgentRunTests {
 		RunIdentification runId = newRunId();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("draft", runId)) {
+		try (AgentRun<String> run = agent.run("draft", runId)) {
 			events = drain(run.events());
 		}
 
@@ -241,12 +241,12 @@ class AgentRunTests {
 
 		}).build();
 
-		try (AgentRun<String, String> run = agent.run("draft")) {
+		try (AgentRun<String> run = agent.run("draft")) {
 			assertThatExceptionOfType(InteractionRequiredException.class).isThrownBy(() -> consume(run, view))
 				.isSameAs(thrown.get())
 				.satisfies(ex -> assertThat(ex.getPayload()).isSameAs(question));
 			// Still resumable
-			try (AgentRun<String, String> resumed = run.resume("yes")) {
+			try (AgentRun<String> resumed = run.resume("yes")) {
 				assertThat(resumed.getRunId()).isEqualTo(run.getRunId());
 			}
 		}
@@ -291,7 +291,7 @@ class AgentRunTests {
 	void resumeOfARunNotInterruptedFails() throws Exception {
 		Agent<String, String> agent = toolLoopAgent(new ScriptedChatModel().reply("Sunny in Paris"));
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			assertThatIllegalStateException().isThrownBy(() -> run.resume("yes")).withMessageContaining("(yet)");
 			assertThat(run.output()).isEqualTo("Sunny in Paris");
 			assertThatIllegalStateException().isThrownBy(() -> run.resume("yes"));
@@ -355,7 +355,7 @@ class AgentRunTests {
 			.build(g -> g.edge(g.start, slow).edge(slow, g.end));
 		Agent<String, String> agent = GraphAgent.builder(graph).build();
 
-		try (AgentRun<String, String> run = agent.run("go")) {
+		try (AgentRun<String> run = agent.run("go")) {
 			Source<AgentEvent> events = run.events();
 			assertThat(events.receiveNext()).isTrue();
 			assertThat(events.next()).isInstanceOf(RunStartedEvent.class);
@@ -376,7 +376,7 @@ class AgentRunTests {
 			.of(ChatClient.create(new ScriptedChatModel().reply("Hello there")));
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Hi")) {
+		try (AgentRun<String> run = agent.run("Hi")) {
 			events = drain(run.events());
 		}
 
@@ -392,7 +392,7 @@ class AgentRunTests {
 			.of(ChatClient.create(new ScriptedChatModel().reply("Hello there")));
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Hi", newRunId(), false)) {
+		try (AgentRun<String> run = agent.run("Hi", newRunId(), false)) {
 			events = drain(run.events());
 		}
 
@@ -427,7 +427,7 @@ class AgentRunTests {
 		}).listener(AgentListener.of(TurnProgressedEvent.class, event -> checkpoints.incrementAndGet())).build();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			events = drain(run.events());
 		}
 
@@ -451,7 +451,7 @@ class AgentRunTests {
 			.build();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			events = drain(run.events());
 		}
 
@@ -469,7 +469,7 @@ class AgentRunTests {
 			.build();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Hi")) {
+		try (AgentRun<String> run = agent.run("Hi")) {
 			events = drain(run.events());
 		}
 
@@ -505,7 +505,7 @@ class AgentRunTests {
 			.build();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			events = drain(run.events());
 		}
 
@@ -537,7 +537,7 @@ class AgentRunTests {
 		Agent<String, String> agent = ChatClientAgent
 			.of(ChatClient.builder(chatModel).defaultToolCallbacks(slowTool).build());
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				if (events.next() instanceof ToolCallStartedEvent) {
@@ -567,7 +567,7 @@ class AgentRunTests {
 			.build();
 
 		List<AgentEvent> received;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			received = drain(run.events());
 		}
 
@@ -588,7 +588,7 @@ class AgentRunTests {
 			.listener(recording(observed::add))
 			.build();
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			assertThat(run.output()).isEqualTo("Sunny in Paris");
 		}
 		assertThat(observed).last().isInstanceOf(RunCompletedEvent.class);
@@ -700,7 +700,7 @@ class AgentRunTests {
 			default -> approvalAgent(listener);
 		};
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> source = run.events();
 			List<AgentEvent> received = new ArrayList<>();
 			while (source.receiveNext()) {
@@ -734,7 +734,7 @@ class AgentRunTests {
 			}))
 			.build();
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> events = run.events();
 			assertThat(events.receiveNext()).isTrue();
 			assertThat(events.next()).isInstanceOf(RunStartedEvent.class);
@@ -747,7 +747,7 @@ class AgentRunTests {
 		assertThat(interrupted).isTrue();
 	}
 
-	private static void consume(AgentRun<String, ?> run, String view) throws Exception {
+	private static void consume(AgentRun<?> run, String view) throws Exception {
 		if (view.equals("output")) {
 			run.output();
 		}

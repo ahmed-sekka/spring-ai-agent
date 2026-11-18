@@ -1146,9 +1146,9 @@ class CheckpointerFeatureTests {
 			.enable(new CheckpointerFeature())
 			.build();
 
-		try (AgentRun<String, String> run = agent.run("draft")) {
+		try (AgentRun<String> run = agent.run("draft")) {
 			drain(run, new ArrayList<>());
-			try (AgentRun<String, String> resumed = run.resume("yes")) {
+			try (AgentRun<String> resumed = run.resume("yes")) {
 				assertThat(resumed.getRunId()).isEqualTo(run.getRunId());
 				drain(resumed, events);
 			}
@@ -1158,7 +1158,7 @@ class CheckpointerFeatureTests {
 				.containsExactly("RunStarted", "AgentResumed", "NodeStarted approve draft", "NodeCompleted approve yes",
 						"AgentCompleted yes", "RunCompleted yes");
 			// The run completed, so there is nothing to resume anymore
-			try (AgentRun<String, String> resumed = run.resume("yes")) {
+			try (AgentRun<String> resumed = run.resume("yes")) {
 				assertThatExceptionOfType(RunException.class).isThrownBy(resumed::output)
 					.havingCause()
 					.withMessageContaining("nothing to resume");
@@ -1264,7 +1264,7 @@ class CheckpointerFeatureTests {
 		return AgentNodes.builder("prepare").inputType(String.class).outputType(String.class).action(s -> s).build();
 	}
 
-	private static void drain(AgentRun<?, ?> run, List<AgentEvent> received) throws Exception {
+	private static void drain(AgentRun<?> run, List<AgentEvent> received) throws Exception {
 		try (Source<AgentEvent> events = run.events()) {
 			while (events.receiveNext()) {
 				received.add(events.next());

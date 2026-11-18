@@ -117,7 +117,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	@Override
-	public AgentRun<I, O> run(I input, RunIdentification runIdentification, boolean streaming) {
+	public AgentRun<O> run(I input, RunIdentification runIdentification, boolean streaming) {
 		return startRun(runIdentification, streaming,
 				(runPipeline, modelStreaming) -> doInvoke(input, runIdentification, null, runPipeline, modelStreaming));
 	}
@@ -191,7 +191,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	/**
 	 * Start the run resuming an interrupted one with the given value, without input.
 	 */
-	private AgentRun<I, O> resumeRun(RunIdentification runIdentification, boolean streaming, Object value) {
+	private AgentRun<O> resumeRun(RunIdentification runIdentification, boolean streaming, Object value) {
 		this.pipeline.assertResumable(runIdentification);
 		return startRun(runIdentification, streaming,
 				(runPipeline, modelStreaming) -> doInvoke(null, runIdentification, value, runPipeline, modelStreaming));
@@ -201,7 +201,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * Start a run executing the given body, and resumed with {@link #resumeRun} once
 	 * interrupted.
 	 */
-	private AgentRun<I, O> startRun(RunIdentification runIdentification, boolean streaming, AgentRun.Body<O> body) {
+	private AgentRun<O> startRun(RunIdentification runIdentification, boolean streaming, AgentRun.Body<O> body) {
 		return AgentRun.start(value -> resumeRun(runIdentification, streaming, value), runIdentification, streaming,
 				this.pipeline, body);
 	}

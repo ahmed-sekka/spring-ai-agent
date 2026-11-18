@@ -20,7 +20,7 @@
 
 ```java
 AgentRunResult<O> result(I input);                                              // blocking, also with a RunIdentification
-AgentRun<I, O> run(I input);                                                    // streamed, see Streaming
+AgentRun<O> run(I input);                                                       // streamed, see Streaming
 <R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);           // resume an interrupted run
 AgentRunResult<O> nestedResult(I input, ExecutionContext parent, String name, ExecutionContextPropagation propagation);  // as a subagent
 ```
@@ -248,7 +248,7 @@ Interceptors wrap an operation: they can change its arguments, proceed zero, one
 
 ## Streaming
 
-`Agent#run(..)` runs **the same code** as `result(..)`, on a producer thread, and returns an `AgentRun<I, O>` streaming the events of the run as a [stream-source](https://github.com/spring-projects-experimental/stream-source/) `Source<AgentEvent>`.
+`Agent#run(..)` runs **the same code** as `result(..)`, on a producer thread, and returns an `AgentRun<O>` streaming the events of the run as a [stream-source](https://github.com/spring-projects-experimental/stream-source/) `Source<AgentEvent>`.
 
 | | `result(..)` | `run(..)` |
 | --- | --- | --- |
@@ -259,7 +259,7 @@ Interceptors wrap an operation: they can change its arguments, proceed zero, one
 | Resume | `resumeResult(runId, value)` | `AgentRun#resume(value)`, a new `AgentRun` with the same run id |
 
 ```java
-try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+try (AgentRun<String> run = agent.run("Weather in Paris?")) {
     Source<AgentEvent> events = run.events();
     while (events.receiveNext()) {
         if (events.next() instanceof ModelFrameEvent event && event.frame() instanceof TextDelta delta) {

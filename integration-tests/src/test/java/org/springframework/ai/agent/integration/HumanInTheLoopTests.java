@@ -87,7 +87,7 @@ class HumanInTheLoopTests {
 	void approveADraftWhileStreaming() throws Exception {
 		Agent<String, Approval> agent = publisher(new InMemoryCheckpointer());
 
-		try (AgentRun<String, Approval> run = agent.run("spring")) {
+		try (AgentRun<Approval> run = agent.run("spring")) {
 			AgentEvent last = null;
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
@@ -99,7 +99,7 @@ class HumanInTheLoopTests {
 						.isEqualTo("Publish 'Petals wake, spring is here'?"));
 
 			// ... and resume with the answer, as a new streamed run
-			try (AgentRun<String, Approval> resumed = run.resume(new Approval(true, "Lovely"))) {
+			try (AgentRun<Approval> resumed = run.resume(new Approval(true, "Lovely"))) {
 				assertThat(resumed.output()).isEqualTo(new Approval(true, "Lovely"));
 			}
 			assertThat(this.chatModel.getPrompts()).hasSize(1);

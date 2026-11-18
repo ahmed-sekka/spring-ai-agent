@@ -65,7 +65,7 @@ class NestedAgentFeaturesTests {
 			outer = GraphAgent.builder(graph(AgentNodes.subAgent("inner", inner))).build();
 		}
 		List<String> deltas = new ArrayList<>();
-		try (AgentRun<String, String> run = outer.run("Hi", RunIdentification.random(), streaming)) {
+		try (AgentRun<String> run = outer.run("Hi", RunIdentification.random(), streaming)) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				if (events.next() instanceof ModelFrameEvent event && event.frame() instanceof TextDelta delta) {
@@ -156,7 +156,7 @@ class NestedAgentFeaturesTests {
 
 	private static String invoke(Agent<String, String> agent, boolean streamed) throws Exception {
 		if (streamed) {
-			try (AgentRun<String, String> run = agent.run("Hi")) {
+			try (AgentRun<String> run = agent.run("Hi")) {
 				return run.output();
 			}
 		}

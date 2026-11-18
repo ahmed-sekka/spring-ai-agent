@@ -46,7 +46,7 @@ import org.springframework.util.Assert;
  * The agent runs on a producer thread and pauses when the consumer falls behind. Use
  * try-with-resources when consuming a stream to ensure that the run is {@link #close()
  * closed}: <pre class="code">
- * try (AgentRun&lt;String, String&gt; run = agent.run("Weather in Paris?")) {
+ * try (AgentRun&lt;String&gt; run = agent.run("Weather in Paris?")) {
  *     Source&lt;Message&gt; messages = run.messages();
  *     while (messages.receiveNext()) {
  *         handle(messages.next());
@@ -57,14 +57,13 @@ import org.springframework.util.Assert;
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
- * @param <I> the agent input type
  * @param <O> the agent output type
  * @see Agent#run(Object, RunIdentification, boolean)
  * @see RunEvent.RunCompletedEvent#result()
  */
-public final class AgentRun<I, O> implements AutoCloseable {
+public final class AgentRun<O> implements AutoCloseable {
 
-	private final Function<Object, AgentRun<I, O>> resumer;
+	private final Function<Object, AgentRun<O>> resumer;
 
 	private final RunIdentification runId;
 
@@ -78,8 +77,8 @@ public final class AgentRun<I, O> implements AutoCloseable {
 
 	private volatile @Nullable Outcome outcome;
 
-	private AgentRun(Function<Object, AgentRun<I, O>> resumer, RunIdentification runId, boolean streaming,
-			Function<AgentRun<I, O>, Source<AgentEvent>> events) {
+	private AgentRun(Function<Object, AgentRun<O>> resumer, RunIdentification runId, boolean streaming,
+			Function<AgentRun<O>, Source<AgentEvent>> events) {
 		this.resumer = resumer;
 		this.runId = runId;
 		this.streaming = streaming;
@@ -103,7 +102,7 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	 * @see Body
 	 * @see AgentListener
 	 */
-	public static <I, O> AgentRun<I, O> start(Function<Object, AgentRun<I, O>> resumer, RunIdentification runId,
+	public static <O> AgentRun<O> start(Function<Object, AgentRun<O>> resumer, RunIdentification runId,
 			boolean streaming, ExecutionPipeline pipeline, Body<O> body) {
 		return new AgentRun<>(resumer, runId, streaming, run -> startProducer(run.producer(pipeline, streaming, body)));
 	}
@@ -288,7 +287,7 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	 * not end yet, or if the agent has no feature making runs
 	 * {@link ExecutionPipeline.Builder#resumable() resumable}
 	 */
-	public <R> AgentRun<I, O> resume(R value) {
+	public <R> AgentRun<O> resume(R value) {
 		Assert.state(this.interruption != null,
 				() -> "Run " + this.runId + " did not end with an interruption (yet), so it cannot be resumed");
 		return this.resumer.apply(value);

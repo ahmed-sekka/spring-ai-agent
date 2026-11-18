@@ -91,7 +91,7 @@ class StreamingTests {
 
 		List<String> deltas = new ArrayList<>();
 		String answer = null;
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				AgentEvent event = events.next();
@@ -115,7 +115,7 @@ class StreamingTests {
 			.build();
 
 		List<String> conversation = new ArrayList<>();
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<Message> messages = run.messages();
 			while (messages.receiveNext()) {
 				Message message = messages.next();
@@ -148,7 +148,7 @@ class StreamingTests {
 			.build();
 
 		List<AgentEvent> streamed = new ArrayList<>();
-		try (AgentRun<List<String>, Integer> run = agent.run(List.of("guide.md", "faq.md"))) {
+		try (AgentRun<Integer> run = agent.run(List.of("guide.md", "faq.md"))) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				streamed.add(events.next());
@@ -177,7 +177,7 @@ class StreamingTests {
 		// What each agent says, delta by delta, keyed by the path of its context
 		Map<String, String> answers = new LinkedHashMap<>();
 		List<AgentEvent> runEvents = new ArrayList<>();
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				AgentEvent event = events.next();
@@ -206,7 +206,7 @@ class StreamingTests {
 		Agent<String, String> agent = ChatClientAgent.of(chatClient);
 
 		List<AgentEvent> events = new ArrayList<>();
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> source = run.events();
 			while (source.receiveNext()) {
 				events.add(source.next());
