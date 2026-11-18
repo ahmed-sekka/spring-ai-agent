@@ -185,7 +185,7 @@ A feature can implement the interfaces it needs and install itself, like `Checkp
 
 | Feature | Extension points |
 | --- | --- |
-| `SessionFeature` | `RunHook#onRunStart` restores the conversation of the session, and a `ConversationInterceptor` appends the new messages to it, compacting it if configured |
+| `SessionFeature` | `RunHook#onRunStart` restores the conversation of the session, and `RunHook#onRunCompletion` appends the messages of the run to it, compacting it if configured |
 | `CheckpointerFeature` | `RunHook#onRunStart` restores the latest checkpoint, a `NodeInterceptor` saves one after each node, `TurnHook#onTurnProgress` one after each tool round of a `ChatClientAgent`, and `RunHook#onRunCompletion` deletes them |
 
 **Events** are immutable records implementing `AgentEvent`, an open interface, carrying the `path()` of their context, published once with `context.getPipeline().publish(event)`. Each listener interface routes the events of its concern to its methods with `instanceof` checks, so a concern added by another module follows the same pattern without changing the core.

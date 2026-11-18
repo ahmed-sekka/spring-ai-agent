@@ -23,8 +23,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentRunResult;
 import org.springframework.ai.agent.ExecutionContextPropagation;
+import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.ScriptedChatModel;
+import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentGraphs;
@@ -38,6 +40,7 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * Only the main conversation of a run is kept in the session: a subagent with a
@@ -108,6 +111,29 @@ class SessionFeatureTests {
 
 		assertThat(texts(result.messages())).containsExactly("I am going to Paris", "Paris is lovely",
 				"What should I pack?", "Pack an umbrella");
+	}
+
+	@Test
+	void failedRunLeavesTheSessionUnchanged() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Paris is lovely")
+			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.failure("model down")
+			.reply("Pack an umbrella");
+		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+			.tools(new WeatherTools())
+			.enable(new SessionFeature(this.sessions))
+			.build();
+		agent.result("I am going to Paris", RunIdentification.forSession("trip-1"));
+
+		// Failing after the tool call: neither the call nor its result are kept
+		assertThatExceptionOfType(RunException.class)
+			.isThrownBy(() -> agent.result("What is the weather?", RunIdentification.forSession("trip-1")));
+		assertThat(texts(this.sessions.getActiveMessages("trip-1"))).containsExactly("I am going to Paris",
+				"Paris is lovely");
+
+		agent.result("What should I pack?", RunIdentification.forSession("trip-1"));
+		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly("I am going to Paris",
+				"Paris is lovely", "What should I pack?");
 	}
 
 	private static List<String> texts(List<Message> messages) {

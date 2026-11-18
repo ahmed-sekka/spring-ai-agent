@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li><b>Continuity without an advisor.</b> A graph based agent whose conversation is
  * kept in a {@link SessionService}: a second run with the same session id continues the
  * first, with nothing on the model side doing the remembering. The session is created by
- * the first run, and is compacted after each update.</li>
+ * the first run, and is compacted after each run.</li>
  * <li><b>A {@link ChatClientAgent} continuing a session</b> with no memory advisor: its
  * turn sends the conversation restored from the session, and appends the exchange to
  * it.</li>

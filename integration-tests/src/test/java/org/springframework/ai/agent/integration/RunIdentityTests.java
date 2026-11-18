@@ -51,9 +51,6 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * The graph is {@code note -> reply -> publish}: {@code note} appends the input to the
  * conversation, {@code reply} appends an answer telling how much of the conversation it
  * saw, and {@code publish} may crash.
- * <p>
- * A crash between an append to the session and the next snapshot is not covered: the
- * re-attempt would append the messages of the node again.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -68,6 +65,8 @@ class RunIdentityTests {
 	private final AtomicInteger replies = new AtomicInteger();
 
 	private final AtomicBoolean crash = new AtomicBoolean();
+
+	private final AtomicBoolean crashAfterReply = new AtomicBoolean();
 
 	private final Agent<String, String> agent = agent();
 
@@ -105,6 +104,22 @@ class RunIdentityTests {
 				"reply #1 after 1 message(s)");
 	}
 
+	/**
+	 * A re-attempt after a crash following the append of the reply.
+	 */
+	@Test
+	void reattemptAfterACrashWithinANode() {
+		RunIdentification attempt = new RunIdentification(this.session, "r1");
+		this.crashAfterReply.set(true);
+		assertThatExceptionOfType(RunException.class).isThrownBy(() -> this.agent.result("hello", attempt).output())
+			.withStackTraceContaining("simulated crash after replying");
+		assertThat(this.sessions.getActiveMessages(this.session)).isEmpty();
+
+		assertThat(this.agent.result("hello", attempt).output()).isEqualTo("reply #2 after 1 message(s)");
+		assertThat(texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
+				"reply #2 after 1 message(s)");
+	}
+
 	private Agent<String, String> agent() {
 		Node<String, String> note = AgentNodes.contributeMessage("note", String.class, UserMessage::new);
 		Node<String, String> reply = AgentNodes.builder("reply")
@@ -114,6 +129,9 @@ class RunIdentityTests {
 				int seen = ctx.getConversation().getMessages().size();
 				String answer = "reply #" + this.replies.incrementAndGet() + " after " + seen + " message(s)";
 				ctx.getConversation().appendMessages(ctx, List.of(new AssistantMessage(answer)));
+				if (this.crashAfterReply.getAndSet(false)) {
+					throw new IllegalStateException("simulated crash after replying");
+				}
 				return answer;
 			})
 			.build();
