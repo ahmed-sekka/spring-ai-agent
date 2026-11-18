@@ -40,8 +40,8 @@ import org.springframework.util.Assert;
  *
  * <p>
  * Runs with the same {@link RunIdentification#sessionId() session identifier} continue
- * the conversation. Restores or creates the session at run start, then persists appended
- * messages and applies configured compaction after each update.
+ * the conversation. Restores or creates the session at run start, then persists the
+ * messages of the run and applies configured compaction once it completes.
  *
  * <p>
  * Conversation updates must be append-only. The private conversations of subagents and
@@ -72,7 +72,7 @@ public class SessionFeature implements Feature, RunHook, ConversationInterceptor
 
 	/**
 	 * Keep conversations in the given service, compacted with {@code strategy} after each
-	 * update when {@code trigger} says so.
+	 * run when {@code trigger} says so.
 	 */
 	public SessionFeature(SessionService sessionService, CompactionTrigger trigger, CompactionStrategy strategy) {
 		Assert.notNull(sessionService, "sessionService must not be null");
@@ -92,41 +92,37 @@ public class SessionFeature implements Feature, RunHook, ConversationInterceptor
 	@Override
 	public List<Message> aroundUpdate(Joinpoint jp, List<Message> oldMessages, List<Message> newMessages,
 			RunIdentification runId) {
-		String sessionId = runId.sessionId();
-		appendedMessages(oldMessages, newMessages)
-			.forEach(message -> this.sessionService.appendMessage(sessionId, message));
-		if (this.trigger == null || this.strategy == null) {
-			return jp.proceed(oldMessages, newMessages, runId);
-		}
-		if (this.sessionService.compact(sessionId, this.trigger, this.strategy).isUnchanged()) {
-			return jp.proceed(oldMessages, newMessages, runId);
-		}
-		return jp.proceed(oldMessages, this.sessionService.getActiveMessages(sessionId), runId);
-	}
-
-	@Override
-	public void onRunStart(ExecutionContext context) {
-		Conversation conversation = context.getConversation();
-		String sessionId = context.getRunId().sessionId();
-		if (this.sessionService.findById(sessionId) == null) {
-			this.sessionService.create(CreateSessionRequest.builder().id(sessionId).build());
-			conversation.getMessages().forEach(message -> this.sessionService.appendMessage(sessionId, message));
-		}
-		else {
-			conversation.reset(this.sessionService.getActiveMessages(sessionId));
-		}
-	}
-
-	/**
-	 * The messages appended by an update: conversations are append-only, except for
-	 * compaction, which this feature applies after the append.
-	 */
-	private static List<Message> appendedMessages(List<Message> oldMessages, List<Message> newMessages) {
 		Assert.state(
 				newMessages.size() >= oldMessages.size()
 						&& newMessages.subList(0, oldMessages.size()).equals(oldMessages),
 				"Only appending messages to a conversation kept in a session is supported");
-		return newMessages.subList(oldMessages.size(), newMessages.size());
+		return jp.proceed(oldMessages, newMessages, runId);
+	}
+
+	@Override
+	public void onRunStart(ExecutionContext context) {
+		String sessionId = context.getRunId().sessionId();
+		if (this.sessionService.findById(sessionId) == null) {
+			this.sessionService.create(CreateSessionRequest.builder().id(sessionId).build());
+		}
+		else {
+			context.getConversation().reset(this.sessionService.getActiveMessages(sessionId));
+		}
+	}
+
+	@Override
+	public void onRunCompletion(Object output, ExecutionContext context) {
+		String sessionId = context.getRunId().sessionId();
+		int stored = this.sessionService.getActiveMessages(sessionId).size();
+		List<Message> messages = context.getConversation().getMessages();
+		Assert.state(messages.size() >= stored,
+				() -> "Session '%s' was changed by another run while run %s was executing".formatted(sessionId,
+						context.getRunId()));
+		messages.subList(stored, messages.size())
+			.forEach(message -> this.sessionService.appendMessage(sessionId, message));
+		if (this.trigger != null && this.strategy != null) {
+			this.sessionService.compact(sessionId, this.trigger, this.strategy);
+		}
 	}
 
 }
