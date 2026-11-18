@@ -270,9 +270,9 @@ public final class ExecutionPipeline {
 		/**
 		 * Make interrupted runs resumable, with
 		 * {@link Agent#resumeResult(RunIdentification, Object)} or
-		 * {@link AgentRun#resume(Object)}. To be called by a feature, like
-		 * {@code CheckpointerFeature}, that persists a {@link ResumeState} at the step
-		 * that interrupted the run, and restores it with
+		 * {@link Agent#resumeRun(RunIdentification, Object, boolean)}. To be called by a
+		 * feature, like {@code CheckpointerFeature}, that persists a {@link ResumeState}
+		 * at the step that interrupted the run, and restores it with
 		 * {@link ExecutionContext#setResumeState} in {@link RunHook#onRunStart}.
 		 */
 		public Builder resumable() {

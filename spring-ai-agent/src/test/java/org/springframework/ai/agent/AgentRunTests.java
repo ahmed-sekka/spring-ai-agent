@@ -244,11 +244,9 @@ class AgentRunTests {
 		try (AgentRun<String> run = agent.run("draft")) {
 			assertThatExceptionOfType(InteractionRequiredException.class).isThrownBy(() -> consume(run, view))
 				.isSameAs(thrown.get())
-				.satisfies(ex -> assertThat(ex.getPayload()).isSameAs(question));
-			// Still resumable
-			try (AgentRun<String> resumed = run.resume("yes")) {
-				assertThat(resumed.getRunId()).isEqualTo(run.getRunId());
-			}
+				.satisfies(ex -> assertThat(ex.getPayload()).isSameAs(question))
+				// Resumable with Agent#resumeRun
+				.satisfies(ex -> assertThat(ex.getRunId()).isEqualTo(run.getRunId()));
 		}
 	}
 
@@ -288,13 +286,28 @@ class AgentRunTests {
 	}
 
 	@Test
-	void resumeOfARunNotInterruptedFails() throws Exception {
-		Agent<String, String> agent = toolLoopAgent(new ScriptedChatModel().reply("Sunny in Paris"));
+	void resumeRunOfACompletedRunFails() throws Exception {
+		Agent<String, String> agent = ModelGraphAgent
+			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.enable(new Feature() {
 
-		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
-			assertThatIllegalStateException().isThrownBy(() -> run.resume("yes")).withMessageContaining("(yet)");
+				@Override
+				public void install(ExecutionPipeline.Builder pipeline) {
+					pipeline.resumable();
+				}
+
+			})
+			.build();
+		RunIdentification runId = newRunId();
+
+		try (AgentRun<String> run = agent.run("Weather in Paris?", runId)) {
 			assertThat(run.output()).isEqualTo("Sunny in Paris");
-			assertThatIllegalStateException().isThrownBy(() -> run.resume("yes"));
+		}
+		try (AgentRun<String> resumed = agent.resumeRun(runId, "yes")) {
+			assertThatExceptionOfType(RunException.class).isThrownBy(resumed::output)
+				.havingCause()
+				.isInstanceOf(IllegalStateException.class)
+				.withMessageContaining("nothing to resume");
 		}
 	}
 

@@ -71,7 +71,7 @@ public sealed interface RunEvent extends AgentEvent {
 	/**
 	 * The interruption of the run by an {@link InteractionRequiredException}, published
 	 * once, right before the stream completes normally. The run can be resumed, as a new
-	 * run, with {@link AgentRun#resume(Object)}.
+	 * run, with {@link Agent#resumeRun(RunIdentification, Object, boolean)}.
 	 *
 	 * @param path the {@link InteractionRequiredException#getPath() full path} of the
 	 * element that triggered the interruption

@@ -188,16 +188,6 @@ class AbstractAgentTests {
 	}
 
 	@Test
-	void resumeRunWithoutResumabilityFails() throws Exception {
-		EchoAgent agent = EchoAgent.builder().askConfirmation().build();
-
-		try (AgentRun<String> run = agent.run("hello", RunIdentification.random(), false)) {
-			drain(run.events());
-			assertThatIllegalStateException().isThrownBy(() -> run.resume("yes")).withMessageContaining("resumability");
-		}
-	}
-
-	@Test
 	void resumeRunTwice() throws Exception {
 		List<String> calls = new CopyOnWriteArrayList<>();
 		AtomicBoolean interrupted = new AtomicBoolean();
@@ -238,9 +228,9 @@ class AbstractAgentTests {
 
 		try (AgentRun<String> run = agent.run("hello", RunIdentification.random(), true)) {
 			drain(run.events());
-			try (AgentRun<String> first = run.resume("yes")) {
+			try (AgentRun<String> first = agent.resumeRun(run.getRunId(), "yes")) {
 				drain(first.events());
-				try (AgentRun<String> second = first.resume("sure")) {
+				try (AgentRun<String> second = agent.resumeRun(run.getRunId(), "sure")) {
 					assertThat(second.output()).isEqualTo("sure");
 					assertThat(second.getRunId()).isEqualTo(run.getRunId());
 					assertThat(second.isStreaming()).isTrue();
@@ -251,7 +241,7 @@ class AbstractAgentTests {
 	}
 
 	@Test
-	void resumeRunFromAgentWithoutResumabilityFails() {
+	void resumeRunWithoutResumabilityFails() {
 		EchoAgent agent = EchoAgent.builder().askConfirmation().build();
 
 		assertThatIllegalStateException().isThrownBy(() -> agent.resumeRun(RunIdentification.random(), "yes"))

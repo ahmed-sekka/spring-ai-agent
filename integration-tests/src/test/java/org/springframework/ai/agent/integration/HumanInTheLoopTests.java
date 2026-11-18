@@ -85,25 +85,26 @@ class HumanInTheLoopTests {
 
 	@Test
 	void approveADraftWhileStreaming() throws Exception {
-		Agent<String, Approval> agent = publisher(new InMemoryCheckpointer());
+		Checkpointer checkpointer = new InMemoryCheckpointer();
 
-		try (AgentRun<Approval> run = agent.run("spring")) {
-			AgentEvent last = null;
+		AgentEvent last = null;
+		try (AgentRun<Approval> run = publisher(checkpointer).run("spring")) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				last = events.next();
 			}
-			// Ask a human: the payload of the last event is the question
-			assertThat(last).isInstanceOfSatisfying(RunInterruptedEvent.class,
-					interruption -> assertThat(interruption.payload())
-						.isEqualTo("Publish 'Petals wake, spring is here'?"));
-
-			// ... and resume with the answer, as a new streamed run
-			try (AgentRun<Approval> resumed = run.resume(new Approval(true, "Lovely"))) {
-				assertThat(resumed.output()).isEqualTo(new Approval(true, "Lovely"));
-			}
-			assertThat(this.chatModel.getPrompts()).hasSize(1);
 		}
+		// Ask a human: the payload of the last event is the question
+		assertThat(last).isInstanceOf(RunInterruptedEvent.class);
+		RunInterruptedEvent interruption = (RunInterruptedEvent) last;
+		assertThat(interruption.payload()).isEqualTo("Publish 'Petals wake, spring is here'?");
+
+		// ... and resume with the answer, as a new streamed run, even after a restart
+		try (AgentRun<Approval> resumed = publisher(checkpointer).resumeRun(interruption.runId(),
+				new Approval(true, "Lovely"))) {
+			assertThat(resumed.output()).isEqualTo(new Approval(true, "Lovely"));
+		}
+		assertThat(this.chatModel.getPrompts()).hasSize(1);
 	}
 
 	/**

@@ -1183,7 +1183,7 @@ class CheckpointerFeatureTests {
 
 		try (AgentRun<String> run = agent.run("draft")) {
 			drain(run, new ArrayList<>());
-			try (AgentRun<String> resumed = run.resume("yes")) {
+			try (AgentRun<String> resumed = agent.resumeRun(run.getRunId(), "yes")) {
 				assertThat(resumed.getRunId()).isEqualTo(run.getRunId());
 				drain(resumed, events);
 			}
@@ -1193,7 +1193,7 @@ class CheckpointerFeatureTests {
 				.containsExactly("RunStarted", "AgentResumed", "NodeStarted approve draft", "NodeCompleted approve yes",
 						"AgentCompleted yes", "RunCompleted yes");
 			// The run completed, so there is nothing to resume anymore
-			try (AgentRun<String> resumed = run.resume("yes")) {
+			try (AgentRun<String> resumed = agent.resumeRun(run.getRunId(), "yes")) {
 				assertThatExceptionOfType(RunException.class).isThrownBy(resumed::output)
 					.havingCause()
 					.withMessageContaining("nothing to resume");
