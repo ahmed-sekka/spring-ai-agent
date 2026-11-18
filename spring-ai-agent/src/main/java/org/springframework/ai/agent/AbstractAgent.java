@@ -138,6 +138,11 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 		return invokeObserved(null, runId, value);
 	}
 
+	@Override
+	public <R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean streaming) {
+		return startResumedRun(runId, streaming, value);
+	}
+
 	/**
 	 * Execute the agent on a root or nested context.
 	 * <p>
@@ -191,19 +196,20 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	/**
 	 * Start the run resuming an interrupted one with the given value, without input.
 	 */
-	private AgentRun<O> resumeRun(RunIdentification runIdentification, boolean streaming, Object value) {
+	private AgentRun<O> startResumedRun(RunIdentification runIdentification, boolean streaming,
+			@Nullable Object value) {
 		this.pipeline.assertResumable(runIdentification);
 		return startRun(runIdentification, streaming,
 				(runPipeline, modelStreaming) -> doInvoke(null, runIdentification, value, runPipeline, modelStreaming));
 	}
 
 	/**
-	 * Start a run executing the given body, and resumed with {@link #resumeRun} once
-	 * interrupted.
+	 * Start a run executing the given body, and resumed with {@link #startResumedRun}
+	 * once interrupted.
 	 */
 	private AgentRun<O> startRun(RunIdentification runIdentification, boolean streaming, AgentRun.Body<O> body) {
-		return AgentRun.start(value -> resumeRun(runIdentification, streaming, value), runIdentification, streaming,
-				this.pipeline, body);
+		return AgentRun.start(value -> startResumedRun(runIdentification, streaming, value), runIdentification,
+				streaming, this.pipeline, body);
 	}
 
 	private AgentRunResult<O> invokeObserved(@Nullable I input, RunIdentification runIdentification,

@@ -47,6 +47,7 @@ import org.springframework.ai.agent.ExecutionContextPropagation;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
+import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.RunEvent.RunStartedEvent;
 import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
@@ -395,6 +396,40 @@ class CheckpointerFeatureTests {
 			.havingCause()
 			.isInstanceOf(IllegalStateException.class)
 			.withMessageContaining("nothing to resume");
+	}
+
+	@Test
+	void resumeRunAfterRestartWithoutTheInterruptedRun() throws Exception {
+		Checkpointer checkpointer = new InMemoryCheckpointer();
+		Node<String, String> first = AgentNodes.interrupt("first", String.class, String.class,
+				s -> "Approve " + s + "?");
+		Node<String, String> second = AgentNodes.interrupt("second", String.class, String.class,
+				s -> "Confirm " + s + "?");
+		Graph<String, String> graph = Graph.sequence(prepare()).then(first).then(second).build();
+		// A new agent for each resumption, as after a restart of the application
+		Supplier<Agent<String, String>> agents = () -> GraphAgent.builder(graph)
+			.enable(new CheckpointerFeature(checkpointer))
+			.build();
+		RunIdentification runId = RunIdentification.random();
+
+		List<AgentEvent> events = new ArrayList<>();
+		try (AgentRun<String> run = agents.get().run("draft", runId)) {
+			drain(run, events);
+		}
+		assertThat(events).last().isInstanceOf(RunInterruptedEvent.class);
+
+		events.clear();
+		try (AgentRun<String> run = agents.get().resumeRun(runId, "approved")) {
+			drain(run, events);
+		}
+		assertThat(events).last()
+			.isInstanceOfSatisfying(RunInterruptedEvent.class,
+					event -> assertThat(event.payload()).isEqualTo("Confirm approved?"));
+
+		try (AgentRun<String> run = agents.get().resumeRun(runId, "confirmed")) {
+			assertThat(run.output()).isEqualTo("confirmed");
+		}
+		assertThat(checkpointer.getLatestSnapshot(runId)).isNull();
 	}
 
 	@Test

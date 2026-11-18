@@ -251,6 +251,63 @@ class AbstractAgentTests {
 	}
 
 	@Test
+	void resumeRunFromAgentWithoutResumabilityFails() {
+		EchoAgent agent = EchoAgent.builder().askConfirmation().build();
+
+		assertThatIllegalStateException().isThrownBy(() -> agent.resumeRun(RunIdentification.random(), "yes"))
+			.withMessageContaining("resumability");
+	}
+
+	@Test
+	void resumeRunWithoutPriorRun() throws Exception {
+		List<String> calls = new CopyOnWriteArrayList<>();
+		ExecutionPipeline pipeline = ExecutionPipeline.builder().installHook(new RunHook() {
+
+			@Override
+			public void onRunStart(ExecutionContext context) {
+				context.setResumeState(ResumeState.forLeaf("step", List.of(), Map.of(), null));
+			}
+
+		}).resumable().build();
+		Agent<String, String> agent = new AbstractAgent<>("confirm", null, STRING, STRING, Map.of(), pipeline) {
+
+			@Override
+			protected String execute(String input, ExecutionContext context) {
+				throw new IllegalStateException("Not expected");
+			}
+
+			@Override
+			protected String resume(ExecutionContext context) {
+				String value = context.consumeResumeValue(STRING);
+				calls.add("resume " + value + " " + context.isStreaming());
+				if (calls.size() < 2) {
+					throw new InteractionRequiredException("Confirm again?", context.getRunId(), context.getPath());
+				}
+				return value;
+			}
+
+		};
+		RunIdentification runId = RunIdentification.random();
+
+		try (AgentRun<String> run = agent.resumeRun(runId, "yes")) {
+			List<AgentEvent> events = drain(run.events());
+			assertThat(events).last().isInstanceOf(RunInterruptedEvent.class);
+			assertThat(run.getRunId()).isEqualTo(runId);
+			assertThat(run.isStreaming()).isTrue();
+			try (AgentRun<String> resumed = agent.resumeRun(runId, "sure")) {
+				assertThat(resumed.output()).isEqualTo("sure");
+				assertThat(resumed.getRunId()).isEqualTo(runId);
+				assertThat(resumed.isStreaming()).isTrue();
+			}
+		}
+		try (AgentRun<String> run = agent.resumeRun(runId, "ok", false)) {
+			assertThat(run.output()).isEqualTo("ok");
+			assertThat(run.isStreaming()).isFalse();
+		}
+		assertThat(calls).containsExactly("resume yes true", "resume sure true", "resume ok false");
+	}
+
+	@Test
 	void resumeResultOfAnAgentThatCannotResumeFails() {
 		EchoAgent agent = EchoAgent.builder().askConfirmation().enable(new Feature() {
 
