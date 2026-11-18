@@ -1150,7 +1150,6 @@ class CheckpointerFeatureTests {
 			drain(run, new ArrayList<>());
 			try (AgentRun<String, String> resumed = run.resume("yes")) {
 				assertThat(resumed.getRunId()).isEqualTo(run.getRunId());
-				assertThat(resumed.getInput()).isEqualTo("draft");
 				drain(resumed, events);
 			}
 			// The interrupting node runs again with the output of the node before it, the

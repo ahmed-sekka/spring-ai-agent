@@ -256,7 +256,7 @@ Interceptors wrap an operation: they can change its arguments, proceed zero, one
 | Runs on | The caller's thread | A producer thread owned by the run, virtual on Java 21+ |
 | Model responses | Whole | Streamed as deltas, unless `run(input, runId, false)` |
 | Interruption | Throws `InteractionRequiredException` | Ends with a `RunInterruptedEvent` |
-| Resume | `resumeResult(runId, value)` | `AgentRun#resume(value)`, a new `AgentRun` with the same run id and input |
+| Resume | `resumeResult(runId, value)` | `AgentRun#resume(value)`, a new `AgentRun` with the same run id |
 
 ```java
 try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {

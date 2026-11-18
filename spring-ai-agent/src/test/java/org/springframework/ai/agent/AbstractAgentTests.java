@@ -243,7 +243,6 @@ class AbstractAgentTests {
 				try (AgentRun<String, String> second = first.resume("sure")) {
 					assertThat(second.output()).isEqualTo("sure");
 					assertThat(second.getRunId()).isEqualTo(run.getRunId());
-					assertThat(second.getInput()).isEqualTo("hello");
 					assertThat(second.isStreaming()).isTrue();
 				}
 			}
