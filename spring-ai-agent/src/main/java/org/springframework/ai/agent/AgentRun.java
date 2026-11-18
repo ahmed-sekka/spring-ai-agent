@@ -68,8 +68,6 @@ public final class AgentRun<I, O> implements AutoCloseable {
 
 	private final RunIdentification runId;
 
-	private final I input;
-
 	private final boolean streaming;
 
 	private final Source<AgentEvent> events;
@@ -80,11 +78,10 @@ public final class AgentRun<I, O> implements AutoCloseable {
 
 	private volatile @Nullable Outcome outcome;
 
-	private AgentRun(Function<Object, AgentRun<I, O>> resumer, RunIdentification runId, I input, boolean streaming,
+	private AgentRun(Function<Object, AgentRun<I, O>> resumer, RunIdentification runId, boolean streaming,
 			Function<AgentRun<I, O>, Source<AgentEvent>> events) {
 		this.resumer = resumer;
 		this.runId = runId;
-		this.input = input;
 		this.streaming = streaming;
 		this.events = events.apply(this);
 	}
@@ -98,7 +95,6 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	 * @param resumer starts the new run that {@link #resume(Object) resumes} this one,
 	 * given the value to resume with
 	 * @param runId the run identification
-	 * @param input the agent input
 	 * @param streaming whether the model is asked to stream its responses, given to
 	 * {@code body}
 	 * @param pipeline the pipeline of the agent
@@ -108,9 +104,8 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	 * @see AgentListener
 	 */
 	public static <I, O> AgentRun<I, O> start(Function<Object, AgentRun<I, O>> resumer, RunIdentification runId,
-			I input, boolean streaming, ExecutionPipeline pipeline, Body<O> body) {
-		return new AgentRun<>(resumer, runId, input, streaming,
-				run -> startProducer(run.producer(pipeline, streaming, body)));
+			boolean streaming, ExecutionPipeline pipeline, Body<O> body) {
+		return new AgentRun<>(resumer, runId, streaming, run -> startProducer(run.producer(pipeline, streaming, body)));
 	}
 
 	private Producer<AgentEvent> producer(ExecutionPipeline pipeline, boolean streaming, Body<O> body) {
@@ -175,14 +170,6 @@ public final class AgentRun<I, O> implements AutoCloseable {
 	 */
 	public RunIdentification getRunId() {
 		return this.runId;
-	}
-
-	/**
-	 * Return the input this run was started with, retained from the original run when
-	 * {@link #resume(Object) resumed}.
-	 */
-	public I getInput() {
-		return this.input;
 	}
 
 	/**
@@ -292,7 +279,7 @@ public final class AgentRun<I, O> implements AutoCloseable {
 
 	/**
 	 * Resume this run, once it ended with a {@link RunInterruptedEvent}, as a new run
-	 * with the same identification and input, streamed like this one, from the step that
+	 * with the same identification, streamed like this one, from the step that
 	 * interrupted it, see {@link Agent#resumeResult(RunIdentification, Object)}.
 	 * @param value the value expected to resume, as described by the
 	 * {@link RunInterruptedEvent#payload() payload} of the interruption

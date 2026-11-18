@@ -118,7 +118,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 
 	@Override
 	public AgentRun<I, O> run(I input, RunIdentification runIdentification, boolean streaming) {
-		return startRun(input, runIdentification, streaming,
+		return startRun(runIdentification, streaming,
 				(runPipeline, modelStreaming) -> doInvoke(input, runIdentification, null, runPipeline, modelStreaming));
 	}
 
@@ -189,12 +189,11 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	/**
-	 * Start the run resuming an interrupted one with the given value, without input,
-	 * which is only retained for {@link AgentRun#getInput()}.
+	 * Start the run resuming an interrupted one with the given value, without input.
 	 */
-	private AgentRun<I, O> resumeRun(I input, RunIdentification runIdentification, boolean streaming, Object value) {
+	private AgentRun<I, O> resumeRun(RunIdentification runIdentification, boolean streaming, Object value) {
 		this.pipeline.assertResumable(runIdentification);
-		return startRun(input, runIdentification, streaming,
+		return startRun(runIdentification, streaming,
 				(runPipeline, modelStreaming) -> doInvoke(null, runIdentification, value, runPipeline, modelStreaming));
 	}
 
@@ -202,10 +201,9 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * Start a run executing the given body, and resumed with {@link #resumeRun} once
 	 * interrupted.
 	 */
-	private AgentRun<I, O> startRun(I input, RunIdentification runIdentification, boolean streaming,
-			AgentRun.Body<O> body) {
-		return AgentRun.start(value -> resumeRun(input, runIdentification, streaming, value), runIdentification, input,
-				streaming, this.pipeline, body);
+	private AgentRun<I, O> startRun(RunIdentification runIdentification, boolean streaming, AgentRun.Body<O> body) {
+		return AgentRun.start(value -> resumeRun(runIdentification, streaming, value), runIdentification, streaming,
+				this.pipeline, body);
 	}
 
 	private AgentRunResult<O> invokeObserved(@Nullable I input, RunIdentification runIdentification,
