@@ -61,7 +61,7 @@ public class GraphWalker<I, O> {
 	/**
 	 * The attribute holding the iteration budget of a run: the maximum number of node
 	 * executions, subgraphs and subagents included, {@value #DEFAULT_MAX_ITERATIONS} when
-	 * not set. For example, {@code attribute(GraphWalker.MAX_ITERATIONS, ctx -> 50)} on
+	 * not set. For example, {@code attribute(GraphWalker.MAX_ITERATIONS, ctx -> 500)} on
 	 * an agent builder.
 	 * <p>
 	 * A subagent can set a budget for its own node executions, subgraphs and subagents
@@ -77,7 +77,7 @@ public class GraphWalker<I, O> {
 	/**
 	 * The iteration budget of a run when {@link #MAX_ITERATIONS} is not set.
 	 */
-	public static final int DEFAULT_MAX_ITERATIONS = 10;
+	public static final int DEFAULT_MAX_ITERATIONS = 100;
 
 	private static final Object IRRELEVANT_VALUE = "<IRRELEVANT>";
 

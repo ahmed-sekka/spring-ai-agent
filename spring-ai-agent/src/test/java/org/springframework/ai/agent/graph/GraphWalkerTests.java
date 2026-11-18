@@ -115,22 +115,29 @@ class GraphWalkerTests {
 		assertThat(walker.walk("hello", rootContext())).isEqualTo("H*LL*H*LL*");
 	}
 
+	/**
+	 * Three fragments, each fitting in the default budget, not the run: the subgraph
+	 * nodes and the nodes of the first two fragments leave room for only part of the
+	 * third one.
+	 */
 	@Test
 	void oneIterationBudgetPerRun() {
 		List<String> entered = new CopyOnWriteArrayList<>();
-		Agent<Integer, Integer> agent = threeFragments(entered, null);
+		int fragmentSize = GraphWalker.DEFAULT_MAX_ITERATIONS / 3;
+		Agent<Integer, Integer> agent = threeFragments(entered, fragmentSize, null);
 
 		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result(0).output())
 			.havingRootCause()
-			.withMessage("Graph exceeded max iteration: 10");
-		assertThat(entered).last().isEqualTo("third/b");
+			.withMessage("Graph exceeded max iteration: " + GraphWalker.DEFAULT_MAX_ITERATIONS);
+		int executedInThird = GraphWalker.DEFAULT_MAX_ITERATIONS - 2 * (fragmentSize + 1) - 1;
+		assertThat(entered).last().isEqualTo("third/n" + (executedInThird + 1));
 	}
 
 	@Test
 	void iterationBudgetFromAttribute() {
-		assertThat(threeFragments(new CopyOnWriteArrayList<>(), 50).result(0).output()).isEqualTo(9);
+		assertThat(threeFragments(new CopyOnWriteArrayList<>(), 3, 50).result(0).output()).isEqualTo(9);
 		assertThatExceptionOfType(RunException.class)
-			.isThrownBy(() -> threeFragments(new CopyOnWriteArrayList<>(), 3).result(0).output())
+			.isThrownBy(() -> threeFragments(new CopyOnWriteArrayList<>(), 3, 3).result(0).output())
 			.havingRootCause()
 			.withMessage("Graph exceeded max iteration: 3");
 	}
@@ -217,20 +224,21 @@ class GraphWalkerTests {
 
 	@Test
 	void nestedAgentCannotRaiseTheIterationBudget() {
-		Agent<Integer, Integer> nestedAgent = GraphAgent.builder(chain(12))
-			.attribute(GraphWalker.MAX_ITERATIONS, ctx -> 50)
+		int length = GraphWalker.DEFAULT_MAX_ITERATIONS + 2;
+		Agent<Integer, Integer> nestedAgent = GraphAgent.builder(chain(length))
+			.attribute(GraphWalker.MAX_ITERATIONS, ctx -> 2 * GraphWalker.DEFAULT_MAX_ITERATIONS)
 			.build();
 		Agent<Integer, Integer> agent = GraphAgent.builder(singleNode(AgentNodes.subAgent("nested", nestedAgent)))
 			.build();
 
 		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result(0).output())
 			.havingRootCause()
-			.withMessage("Graph exceeded max iteration: 10");
+			.withMessage("Graph exceeded max iteration: " + GraphWalker.DEFAULT_MAX_ITERATIONS);
 		assertThat(GraphAgent.builder(singleNode(AgentNodes.subAgent("nested", nestedAgent)))
-			.attribute(GraphWalker.MAX_ITERATIONS, ctx -> 13)
+			.attribute(GraphWalker.MAX_ITERATIONS, ctx -> length + 1)
 			.build()
 			.result(0)
-			.output()).isEqualTo(12);
+			.output()).isEqualTo(length);
 	}
 
 	private static Graph<Integer, Integer> chain(int length) {
@@ -264,19 +272,11 @@ class GraphWalkerTests {
 	}
 
 	/**
-	 * Three fragments of three nodes: each fits in the default budget of 10 iterations,
-	 * not the run.
+	 * Three subgraphs walking the same fragment of {@code fragmentSize} nodes.
 	 */
-	private static Agent<Integer, Integer> threeFragments(List<String> entered, @Nullable Integer maxIterations) {
-		Graph<Integer, Integer> fragment = Graph.builder()
-			.inputType(Integer.class)
-			.outputType(Integer.class)
-			.build(g -> {
-				Node<Integer, Integer> a = increment("a");
-				Node<Integer, Integer> b = increment("b");
-				Node<Integer, Integer> c = increment("c");
-				g.edge(g.start, a).edge(a, b).edge(b, c).edge(c, g.end);
-			});
+	private static Agent<Integer, Integer> threeFragments(List<String> entered, int fragmentSize,
+			@Nullable Integer maxIterations) {
+		Graph<Integer, Integer> fragment = chain(fragmentSize);
 		Node<Integer, Integer> first = AgentNodes.subgraph("first", fragment);
 		Node<Integer, Integer> second = AgentNodes.subgraph("second", fragment);
 		Node<Integer, Integer> third = AgentNodes.subgraph("third", fragment);
