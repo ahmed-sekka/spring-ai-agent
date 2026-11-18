@@ -84,14 +84,14 @@ class ModelAccessorTests {
 		ModelAccessor accessor = (prompt, context) -> chatModel.call(prompt);
 		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), accessor).build();
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			assertThatExceptionOfType(RunException.class).isThrownBy(run::output)
 				.havingRootCause()
 				.isInstanceOf(UnsupportedOperationException.class)
 				.withMessageContaining("does not support streaming");
 		}
 		assertThat(chatModel.getPrompts()).isEmpty();
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?", RunIdentification.random(), false)) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?", RunIdentification.random(), false)) {
 			assertThat(run.output()).isEqualTo("Sunny in Paris");
 		}
 	}

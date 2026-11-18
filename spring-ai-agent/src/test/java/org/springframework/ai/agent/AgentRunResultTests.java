@@ -91,7 +91,7 @@ class AgentRunResultTests {
 		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).build();
 		List<AgentEvent> events = new ArrayList<>();
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> source = run.events();
 			while (source.receiveNext()) {
 				events.add(source.next());
@@ -129,7 +129,7 @@ class AgentRunResultTests {
 		Agent<String, String> agent = GraphAgent.builder(graph(AgentNodes.subAgent("research", researcher()))).build();
 		List<MessageEvent> events = new ArrayList<>();
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<AgentEvent> source = run.events();
 			while (source.receiveNext()) {
 				if (source.next() instanceof MessageEvent event) {
@@ -153,7 +153,7 @@ class AgentRunResultTests {
 		Agent<String, String> agent = GraphAgent.builder(graph(AgentNodes.subAgent("research", researcher()))).build();
 		List<Message> messages = new ArrayList<>();
 
-		try (AgentRun<String, String> run = agent.run("Weather in Paris?")) {
+		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			Source<Message> source = run.messages();
 			while (source.receiveNext()) {
 				messages.add(source.next());
@@ -176,7 +176,7 @@ class AgentRunResultTests {
 		if (!streamed) {
 			return agent.result(input, runId);
 		}
-		try (AgentRun<String, String> run = agent.run(input, runId)) {
+		try (AgentRun<String> run = agent.run(input, runId)) {
 			return run.result();
 		}
 	}

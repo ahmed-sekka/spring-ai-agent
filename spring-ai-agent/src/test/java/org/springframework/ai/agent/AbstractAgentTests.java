@@ -77,7 +77,7 @@ class AbstractAgentTests {
 		assertThat(agent.getName()).isEqualTo("length");
 		assertThat(agent.getDescription()).isNull();
 		assertThat(agent.result("hello").output()).isEqualTo(5);
-		try (AgentRun<String, Integer> run = agent.run("hello")) {
+		try (AgentRun<Integer> run = agent.run("hello")) {
 			assertThat(run.output()).isEqualTo(5);
 		}
 		ExecutionContext parent = TestContexts.root();
@@ -124,7 +124,7 @@ class AbstractAgentTests {
 		EchoAgent agent = EchoAgent.builder().build();
 
 		List<AgentEvent> events;
-		try (AgentRun<String, String> run = agent.run("hello", RunIdentification.random(), true)) {
+		try (AgentRun<String> run = agent.run("hello", RunIdentification.random(), true)) {
 			events = drain(run.events());
 		}
 
@@ -191,7 +191,7 @@ class AbstractAgentTests {
 	void resumeRunWithoutResumabilityFails() throws Exception {
 		EchoAgent agent = EchoAgent.builder().askConfirmation().build();
 
-		try (AgentRun<String, String> run = agent.run("hello", RunIdentification.random(), false)) {
+		try (AgentRun<String> run = agent.run("hello", RunIdentification.random(), false)) {
 			drain(run.events());
 			assertThatIllegalStateException().isThrownBy(() -> run.resume("yes")).withMessageContaining("resumability");
 		}
@@ -236,11 +236,11 @@ class AbstractAgentTests {
 
 		};
 
-		try (AgentRun<String, String> run = agent.run("hello", RunIdentification.random(), true)) {
+		try (AgentRun<String> run = agent.run("hello", RunIdentification.random(), true)) {
 			drain(run.events());
-			try (AgentRun<String, String> first = run.resume("yes")) {
+			try (AgentRun<String> first = run.resume("yes")) {
 				drain(first.events());
-				try (AgentRun<String, String> second = first.resume("sure")) {
+				try (AgentRun<String> second = first.resume("sure")) {
 					assertThat(second.output()).isEqualTo("sure");
 					assertThat(second.getRunId()).isEqualTo(run.getRunId());
 					assertThat(second.isStreaming()).isTrue();

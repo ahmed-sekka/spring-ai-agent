@@ -99,7 +99,7 @@ public interface Agent<I, O> {
 	 * Variant of {@link #run(Object, RunIdentification, boolean)} in a new session,
 	 * asking the model to stream its responses.
 	 */
-	default AgentRun<I, O> run(I input) {
+	default AgentRun<O> run(I input) {
 		return run(input, RunIdentification.random());
 	}
 
@@ -107,7 +107,7 @@ public interface Agent<I, O> {
 	 * Variant of {@link #run(Object, RunIdentification, boolean)} asking the model to
 	 * stream its responses.
 	 */
-	default AgentRun<I, O> run(I input, RunIdentification runId) {
+	default AgentRun<O> run(I input, RunIdentification runId) {
 		return run(input, runId, true);
 	}
 
@@ -121,7 +121,7 @@ public interface Agent<I, O> {
 	 * @return the started run
 	 * @see AgentRun
 	 */
-	AgentRun<I, O> run(I input, RunIdentification runId, boolean streaming);
+	AgentRun<O> run(I input, RunIdentification runId, boolean streaming);
 
 	/**
 	 * Invoke the agent as a subagent, on a context nested in the given parent context, on
