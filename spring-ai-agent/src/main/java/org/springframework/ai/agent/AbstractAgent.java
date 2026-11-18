@@ -118,7 +118,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 
 	@Override
 	public AgentRun<O> run(I input, RunIdentification runIdentification, boolean streaming) {
-		return startRun(runIdentification, streaming,
+		return AgentRun.start(runIdentification, streaming, this.pipeline,
 				(runPipeline, modelStreaming) -> doInvoke(input, runIdentification, null, runPipeline, modelStreaming));
 	}
 
@@ -140,7 +140,9 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 
 	@Override
 	public <R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean streaming) {
-		return startResumedRun(runId, streaming, value);
+		this.pipeline.assertResumable(runId);
+		return AgentRun.start(runId, streaming, this.pipeline,
+				(runPipeline, modelStreaming) -> doInvoke(null, runId, value, runPipeline, modelStreaming));
 	}
 
 	/**
@@ -191,25 +193,6 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	protected ExecutionContext createNestedContext(ExecutionContext parentContext, ExecutionPipeline pipeline,
 			String name, ExecutionContextPropagation propagation) {
 		return ExecutionContext.nested(parentContext, pipeline, name, propagation);
-	}
-
-	/**
-	 * Start the run resuming an interrupted one with the given value, without input.
-	 */
-	private AgentRun<O> startResumedRun(RunIdentification runIdentification, boolean streaming,
-			@Nullable Object value) {
-		this.pipeline.assertResumable(runIdentification);
-		return startRun(runIdentification, streaming,
-				(runPipeline, modelStreaming) -> doInvoke(null, runIdentification, value, runPipeline, modelStreaming));
-	}
-
-	/**
-	 * Start a run executing the given body, and resumed with {@link #startResumedRun}
-	 * once interrupted.
-	 */
-	private AgentRun<O> startRun(RunIdentification runIdentification, boolean streaming, AgentRun.Body<O> body) {
-		return AgentRun.start(value -> startResumedRun(runIdentification, streaming, value), runIdentification,
-				streaming, this.pipeline, body);
 	}
 
 	private AgentRunResult<O> invokeObserved(@Nullable I input, RunIdentification runIdentification,

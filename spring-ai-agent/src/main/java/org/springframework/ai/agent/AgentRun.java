@@ -32,7 +32,6 @@ import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.util.Assert;
 
 /**
  * Handle for an agent invocation, exposing an event stream and a final result.
@@ -63,8 +62,6 @@ import org.springframework.util.Assert;
  */
 public final class AgentRun<O> implements AutoCloseable {
 
-	private final Function<Object, AgentRun<O>> resumer;
-
 	private final RunIdentification runId;
 
 	private final boolean streaming;
@@ -73,13 +70,9 @@ public final class AgentRun<O> implements AutoCloseable {
 
 	private @Nullable String consumer;
 
-	private volatile @Nullable InteractionRequiredException interruption;
-
 	private volatile @Nullable Outcome outcome;
 
-	private AgentRun(Function<Object, AgentRun<O>> resumer, RunIdentification runId, boolean streaming,
-			Function<AgentRun<O>, Source<AgentEvent>> events) {
-		this.resumer = resumer;
+	private AgentRun(RunIdentification runId, boolean streaming, Function<AgentRun<O>, Source<AgentEvent>> events) {
 		this.runId = runId;
 		this.streaming = streaming;
 		this.events = events.apply(this);
@@ -91,8 +84,6 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * The body must use the supplied pipeline to publish events, including the terminal
 	 * run event. The stream completes normally on return or
 	 * {@link InteractionRequiredException}, and exceptionally on other failures.
-	 * @param resumer starts the new run that {@link #resume(Object) resumes} this one,
-	 * given the value to resume with
 	 * @param runId the run identification
 	 * @param streaming whether the model is asked to stream its responses, given to
 	 * {@code body}
@@ -102,9 +93,9 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * @see Body
 	 * @see AgentListener
 	 */
-	public static <O> AgentRun<O> start(Function<Object, AgentRun<O>> resumer, RunIdentification runId,
-			boolean streaming, ExecutionPipeline pipeline, Body<O> body) {
-		return new AgentRun<>(resumer, runId, streaming, run -> startProducer(run.producer(pipeline, streaming, body)));
+	public static <O> AgentRun<O> start(RunIdentification runId, boolean streaming, ExecutionPipeline pipeline,
+			Body<O> body) {
+		return new AgentRun<>(runId, streaming, run -> startProducer(run.producer(pipeline, streaming, body)));
 	}
 
 	private Producer<AgentEvent> producer(ExecutionPipeline pipeline, boolean streaming, Body<O> body) {
@@ -117,7 +108,6 @@ public final class AgentRun<O> implements AutoCloseable {
 			}
 			catch (InteractionRequiredException ex) {
 				// Already published as a RunInterruptedEvent
-				this.interruption = ex;
 				this.outcome = new Failed(ex);
 			}
 			catch (Throwable ex) {
@@ -184,8 +174,8 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * <p>
 	 * {@link RunCompletedEvent} and {@link RunInterruptedEvent} end the stream normally.
 	 * A {@link RunEvent.RunFailedEvent} is followed by the original failure, after
-	 * preceding events have been consumed.
-	 * @see #resume(Object)
+	 * preceding events have been consumed. An interrupted run is resumed, as a new run,
+	 * with {@link Agent#resumeRun(RunIdentification, Object, boolean)}.
 	 */
 	public Source<AgentEvent> events() {
 		return claim("events");
@@ -274,24 +264,6 @@ public final class AgentRun<O> implements AutoCloseable {
 	private RuntimeException originalFailure(RuntimeException ex) {
 		RuntimeException failure = outcomeFailure();
 		return (failure != null ? failure : ex);
-	}
-
-	/**
-	 * Resume this run, once it ended with a {@link RunInterruptedEvent}, as a new run
-	 * with the same identification, streamed like this one, from the step that
-	 * interrupted it, see {@link Agent#resumeResult(RunIdentification, Object)}. Use
-	 * {@link Agent#resumeRun(RunIdentification, Object, boolean)} without this run.
-	 * @param value the value expected to resume, as described by the
-	 * {@link RunInterruptedEvent#payload() payload} of the interruption
-	 * @return the new run
-	 * @throws IllegalStateException if this run did not end with an interruption, or did
-	 * not end yet, or if the agent has no feature making runs
-	 * {@link ExecutionPipeline.Builder#resumable() resumable}
-	 */
-	public <R> AgentRun<O> resume(R value) {
-		Assert.state(this.interruption != null,
-				() -> "Run " + this.runId + " did not end with an interruption (yet), so it cannot be resumed");
-		return this.resumer.apply(value);
 	}
 
 	/**
