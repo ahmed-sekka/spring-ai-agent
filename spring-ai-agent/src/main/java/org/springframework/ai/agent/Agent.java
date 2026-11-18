@@ -162,6 +162,9 @@ public interface Agent<I, O> {
 	 * Requires a feature making runs {@link ExecutionPipeline.Builder#resumable()
 	 * resumable}, such as {@code CheckpointerFeature}. Execution resumes from the
 	 * interrupted step without supplying the original input.
+	 * <p>
+	 * Like {@link #result(Object, RunIdentification)}, model responses are requested
+	 * without streaming, whether the interrupted run was streamed or not.
 	 * @param runId the identification of the interrupted run
 	 * @param value the value expected to resume, as described by the
 	 * {@link InteractionRequiredException#getPayload() payload} of the interruption
@@ -172,8 +175,36 @@ public interface Agent<I, O> {
 	 * from, its cause being an {@link IllegalStateException}
 	 * @throws InteractionRequiredException if the agent requires another human
 	 * interaction
-	 * @see AgentRun#resume(Object)
+	 * @see #resumeRun(RunIdentification, Object, boolean)
 	 */
 	<R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);
+
+	/**
+	 * Variant of {@link #resumeRun(RunIdentification, Object, boolean)} asking the model
+	 * to stream its responses.
+	 */
+	default <R> AgentRun<O> resumeRun(RunIdentification runId, R value) {
+		return resumeRun(runId, value, true);
+	}
+
+	/**
+	 * Resume an interrupted run on a producer thread and return a handle to its event
+	 * stream.
+	 * <p>
+	 * Like {@link #resumeResult(RunIdentification, Object)}, but streamed like
+	 * {@link #run(Object, RunIdentification, boolean)}, whether the interrupted run was
+	 * streamed or not. The {@link AgentRun} of the interrupted run is not required, so a
+	 * run can be resumed after a restart or from another request, given the
+	 * {@link RunEvent.RunInterruptedEvent#runId() identification} of the interrupted run.
+	 * @param runId the identification of the interrupted run
+	 * @param value the value expected to resume, as described by the
+	 * {@link InteractionRequiredException#getPayload() payload} of the interruption
+	 * @param streaming whether the model is asked to stream its responses
+	 * @return the new run
+	 * @throws IllegalStateException if the agent has no feature making runs
+	 * {@link ExecutionPipeline.Builder#resumable() resumable}
+	 * @see #resumeResult(RunIdentification, Object)
+	 */
+	<R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean streaming);
 
 }

@@ -279,7 +279,8 @@ public final class AgentRun<O> implements AutoCloseable {
 	/**
 	 * Resume this run, once it ended with a {@link RunInterruptedEvent}, as a new run
 	 * with the same identification, streamed like this one, from the step that
-	 * interrupted it, see {@link Agent#resumeResult(RunIdentification, Object)}.
+	 * interrupted it, see {@link Agent#resumeResult(RunIdentification, Object)}. Use
+	 * {@link Agent#resumeRun(RunIdentification, Object, boolean)} without this run.
 	 * @param value the value expected to resume, as described by the
 	 * {@link RunInterruptedEvent#payload() payload} of the interruption
 	 * @return the new run
