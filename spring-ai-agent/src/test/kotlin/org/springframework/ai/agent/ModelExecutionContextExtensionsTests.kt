@@ -57,6 +57,6 @@ class ModelExecutionContextExtensionsTests {
 	}
 
 	private fun context(chatModel: ScriptedChatModel) = ModelExecutionContext.root(RunIdentification("123", "456"),
-		ExecutionPipeline.NONE, SimpleModelAccessor(chatModel), emptyList())
+		TestContexts.EMPTY_PIPELINE, SimpleModelAccessor(chatModel), emptyList())
 
 }

@@ -35,7 +35,7 @@ class AttributeKeyExtensionsTests {
 	@Test
 	fun `attributeKey with a primitive type`() {
 		val key = attributeKey<Int>("count")
-		val ctx = ExecutionContext.root(RunIdentification("123", "456"), ExecutionPipeline.NONE)
+		val ctx = ExecutionContext.root(RunIdentification("123", "456"), TestContexts.EMPTY_PIPELINE)
 		ctx.setAttribute(key, 42)
 
 		assertThat(key.type()).isEqualTo(Integer::class.java)
@@ -45,7 +45,7 @@ class AttributeKeyExtensionsTests {
 	@Test
 	fun `attributeKey with a generic type`() {
 		val key = attributeKey<List<String>>("names")
-		val ctx = ExecutionContext.root(RunIdentification("123", "456"), ExecutionPipeline.NONE)
+		val ctx = ExecutionContext.root(RunIdentification("123", "456"), TestContexts.EMPTY_PIPELINE)
 		ctx.setAttribute(key, listOf("a", "b"))
 
 		assertThat(key.type()).isEqualTo(List::class.java)
