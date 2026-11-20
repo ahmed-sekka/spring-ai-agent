@@ -51,7 +51,7 @@ import org.springframework.core.ResolvableType;
  * @author Christian Tzolov
  * @see #subAgent(String, Agent, ExecutionContextPropagation)
  * @see #subgraph(String, Graph)
- * @see AgentGraphs
+ * @see ToolCallLoop
  */
 public final class AgentNodes {
 
@@ -162,7 +162,7 @@ public final class AgentNodes {
 	 * @param name the name of the node, also appended to the path of the nested context
 	 * @param graph the graph to walk
 	 * @see #subAgent(String, Agent, ExecutionContextPropagation)
-	 * @see AgentGraphs#toolCallLoop()
+	 * @see ToolCallLoop
 	 */
 	public static <I, O> Node<I, O> subgraph(String name, Graph<I, O> graph) {
 		GraphWalker<I, O> walker = new GraphWalker<>(graph);

@@ -33,8 +33,8 @@ import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelCallInterceptor;
 import org.springframework.ai.agent.tools.ToolCallInterceptor;
 import org.springframework.ai.chat.client.ChatClient;
@@ -171,7 +171,7 @@ class TripPlannerTests {
 
 		// 1. The researcher, a model-aware graph agent with its own model and tools: one
 		// shared with the owner, and one of its own. It runs with its own conversation.
-		Agent<String, String> researcher = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), researcherModel)
+		Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), researcherModel)
 			.toolCallbacks(weather(), events(eventSearches))
 			.build();
 		Node<String, String> research = AgentNodes.subAgent("research", researcher,

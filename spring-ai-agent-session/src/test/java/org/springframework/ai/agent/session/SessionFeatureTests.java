@@ -29,8 +29,8 @@ import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.graph.Graph;
@@ -62,8 +62,8 @@ class SessionFeatureTests {
 	void nestedAgents() {
 		ScriptedChatModel packerModel = new ScriptedChatModel().reply("Hiking boots and a raincoat");
 		ScriptedChatModel strangerModel = new ScriptedChatModel().reply("I have no idea");
-		Agent<String, String> packer = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), packerModel).build();
-		Agent<String, String> stranger = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), strangerModel).build();
+		Agent<String, String> packer = ModelGraphAgent.builder(ToolCallLoop.create(), packerModel).build();
+		Agent<String, String> stranger = ModelGraphAgent.builder(ToolCallLoop.create(), strangerModel).build();
 
 		Node<String, String> brief = AgentNodes.contributeMessage("brief", String.class,
 				text -> new UserMessage("Trip brief: " + text));
@@ -102,7 +102,7 @@ class SessionFeatureTests {
 	@Test
 	void resultOfARunContinuingASessionHasItsHistory() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Paris is lovely").reply("Pack an umbrella");
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.enable(new SessionFeature(this.sessions))
 			.build();
 		agent.result("I am going to Paris", RunIdentification.forSession("trip-1"));
@@ -119,7 +119,7 @@ class SessionFeatureTests {
 			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.failure("model down")
 			.reply("Pack an umbrella");
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(new WeatherTools())
 			.enable(new SessionFeature(this.sessions))
 			.build();

@@ -31,8 +31,8 @@ import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.graph.Graph;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,7 +58,7 @@ class ModelAccessorTests {
 			return ("premium".equals(context.getAttribute(TIER)) ? smart : fast).call(prompt);
 		};
 		WeatherTools weatherTools = new WeatherTools();
-		Agent<String, String> writer = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), accessor)
+		Agent<String, String> writer = ModelGraphAgent.builder(ToolCallLoop.create(), accessor)
 			.tools(weatherTools)
 			.build();
 		ExecutionContextPropagation premium = ExecutionContextPropagation.builder()
@@ -82,7 +82,7 @@ class ModelAccessorTests {
 	void accessorWithoutStreamingCanOnlyRunWithoutStreaming() throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Sunny in Paris");
 		ModelAccessor accessor = (prompt, context) -> chatModel.call(prompt);
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), accessor).build();
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), accessor).build();
 
 		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 			assertThatExceptionOfType(RunException.class).isThrownBy(run::output)

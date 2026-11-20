@@ -29,11 +29,11 @@ AgentRunResult<O> nestedResult(I input, ExecutionContext parent, String name, Ex
 | Agent | What it runs | Tool loop | Built with |
 | --- | --- | --- | --- |
 | `GraphAgent` | A `Graph` on an `ExecutionContext` | None: no model, tools or instructions | `GraphAgent.builder(graph)` |
-| `ModelGraphAgent` | A `Graph` on a `ModelExecutionContext` | Owned by the graph, like `AgentGraphs.toolCallLoop()` | `ModelGraphAgent.builder(graph, chatModel or modelAccessor)`, then `.tools(..)`, `.toolCallbacks(..)`, `.instructions(..)` |
+| `ModelGraphAgent` | A `Graph` on a `ModelExecutionContext` | Owned by the graph, like `ToolCallLoop.create()` | `ModelGraphAgent.builder(graph, chatModel or modelAccessor)`, then `.tools(..)`, `.toolCallbacks(..)`, `.instructions(..)` |
 | `ChatClientAgent` | One turn of a `ChatClient` | Owned by the client, with its advisors | `ChatClientAgent.of(chatClient[, outputType])` or `builder(chatClient)` |
 
 ```java
-Agent<String, String> researcher = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
     .tools(new WeatherTools()).build();
 Agent<String, String> reviewer = ChatClientAgent.of(reviewerClient);            // its own model and tools
 Graph<String, String> graph = Graph.sequence(AgentNodes.subAgent("research", researcher))
@@ -79,7 +79,7 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
 `Node<I, O>` and `Graph<I, O>`, in the `spring-ai-graph` module, have no context type parameter: a node declares the context it needs, and the agent running the graph provides it. A `GraphWalker`, stateless and thread-safe, executes a graph.
 
 - A node action is `action(I -> O)` or `action(contextType, (I, C) -> O)`. `AgentNodes.builder(..)` adds `action((I, ExecutionContext) -> O)` and `actionWithModel((I, ModelExecutionContext) -> O)`. A `GraphAgent` fails to build if a node needs a `ModelExecutionContext`.
-- An edge is `g.edge(from, to)`, a `conditionalEdge(..)` taken only when the output of `from` matches, or a `transformingEdge(..)` converting it to the input of `to`. Outgoing edges are tested in the order they were added, and cycles are allowed, like in `AgentGraphs.toolCallLoop()`.
+- An edge is `g.edge(from, to)`, a `conditionalEdge(..)` taken only when the output of `from` matches, or a `transformingEdge(..)` converting it to the input of `to`. Outgoing edges are tested in the order they were added, and cycles are allowed, like in `ToolCallLoop.create()`.
 
   ```java
   Node<String, Forecast> forecast = AgentNodes.builder("forecast")
@@ -110,13 +110,13 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
       .build();
   ```
 
-- **Built-in nodes**: `AgentNodes.callModel(..)`, `callModelStructured(..)`, `executeToolCalls(..)`, `sendToolResults(..)` and `AgentGraphs.toolCallLoop(..)` need a model, while `AgentNodes.subAgent(..)`, `contributeMessage(..)` and `interrupt(..)` do not, and `subgraph(..)` needs what its graph needs. The structured `toolCallLoop(Forecast.class)` ends on the converted value of the final answer, and a `String` output type keeps a text answer, without format instructions.
-- **Business types**: `toolCallLoop(inputType, [prompt,] outputType)` takes any input type. The `prompt` function creates the user message from the input. Without it, a `String` input is sent as is and any other input as JSON, the instructions of the agent describing the task. `ModelGraphAgent.builder(AgentGraphs.toolCallLoop(Trip.class, Forecast.class), chatModel)` builds an `Agent<Trip, Forecast>`.
+- **Built-in nodes**: `AgentNodes.callModel(..)`, `callModelStructured(..)`, `executeToolCalls(..)`, `sendToolResults(..)` and the `ToolCallLoop` graph need a model, while `AgentNodes.subAgent(..)`, `contributeMessage(..)` and `interrupt(..)` do not, and `subgraph(..)` needs what its graph needs. The structured `ToolCallLoop.create(Forecast.class)` ends on the converted value of the final answer, and a `String` output type keeps a text answer, without format instructions.
+- **Business types**: `ToolCallLoop.builder()` builds the tool call loop for any input and output types, with `inputType(type[, inputMapper])` and `outputType(type)`, `ToolCallLoop.create([outputType])` being shortcuts for a `String` input. The `inputMapper` function creates the text of the user message from the input. Without it, a `String` input is sent as is and any other input as JSON, the instructions of the agent describing the task. `ModelGraphAgent.builder(ToolCallLoop.builder().inputType(Trip.class).outputType(Forecast.class).build(), chatModel)` builds an `Agent<Trip, Forecast>`. `ToolCallLoop` also defines the names of its nodes, for interceptors and listeners.
 - **`AgentNodes.subgraph(name, graph)`** walks a fragment of the same agent on a `nested(name)` context, sharing its model, tools, instructions, conversation, attributes and pipeline, with its own storage. Its boundaries are the `Node*Event`s of its node. **`AgentNodes.subAgent(..)`** runs a [subagent](#subagents) instead.
 
 ### Kotlin DSL
 
-The Kotlin `graph<I, O> { }` DSL builds a full graph without builders. It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`. The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`. The reified `toolCallLoop<I, O>([prompt])` captures generic types, like `toolCallLoop<List<Trip>, List<Forecast>>()`. Both provide `subAgent(name, agent[, propagation])` and `subgraph(name, graph)`. Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
+The Kotlin `graph<I, O> { }` DSL builds a full graph without builders. It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`. The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`. The reified `toolCallLoop<I, O>([inputMapper])` captures generic types, like `toolCallLoop<List<Trip>, List<Forecast>>()`. Both provide `subAgent(name, agent[, propagation])` and `subgraph(name, graph)`. Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
 
   ```kotlin
   val agent = modelGraphAgent<String, Boolean>(chatModel) {

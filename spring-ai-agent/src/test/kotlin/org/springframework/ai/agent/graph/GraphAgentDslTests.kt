@@ -25,8 +25,8 @@ import org.springframework.ai.agent.ModelExecutionContext
 import org.springframework.ai.agent.ScriptedChatModel
 import org.springframework.ai.agent.WeatherTools
 import org.springframework.ai.agent.attributeKey
-import org.springframework.ai.agent.graph.builtins.AgentGraphs
 import org.springframework.ai.agent.graph.builtins.AgentNodes
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop
 import org.springframework.ai.agent.graph.builtins.toolCallLoop
 import org.springframework.ai.agent.model.SimpleModelAccessor
 import org.springframework.ai.chat.messages.SystemMessage
@@ -188,7 +188,7 @@ class GraphAgentDslTests {
 	fun `graphAgent with a subgraph needing a model`() {
 		assertThatIllegalStateException().isThrownBy {
 			graphAgent<String, String> {
-				start then subgraph("loop", AgentGraphs.toolCallLoop()) then end
+				start then subgraph("loop", ToolCallLoop.create()) then end
 			}
 		}.withMessageContaining("ModelGraphAgent")
 	}
@@ -201,7 +201,7 @@ class GraphAgentDslTests {
 
 		val agent = modelGraphAgent<String, String>(chatModel) {
 			tools(weatherTools)
-			val loop = subgraph("loop", AgentGraphs.toolCallLoop())
+			val loop = subgraph("loop", ToolCallLoop.create())
 			start then loop then node<String, String>("shout") { "${it.uppercase()}!" } then end
 		}
 
@@ -224,7 +224,7 @@ class GraphAgentDslTests {
 	}
 
 	@Test
-	fun `modelGraphAgent with a typed tool call loop and a prompt`() {
+	fun `modelGraphAgent with a typed tool call loop and an input mapper`() {
 		val chatModel = ScriptedChatModel().reply("Sunny everywhere")
 
 		val agent = modelGraphAgent<List<String>, String>(chatModel) {

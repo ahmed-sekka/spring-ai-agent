@@ -39,8 +39,8 @@ import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallCompletedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
@@ -86,7 +86,7 @@ class StreamingTests {
 	@Test
 	void streamingPublishesOneEventPerFrame() throws Exception {
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.build();
 
 		List<String> deltas = new ArrayList<>();
@@ -111,7 +111,7 @@ class StreamingTests {
 	@Test
 	void messagesSelectsMessageEvents() throws Exception {
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.build();
 
 		List<String> conversation = new ArrayList<>();
@@ -163,7 +163,7 @@ class StreamingTests {
 	@Test
 	void streamOfAMultiAgentRun() throws Exception {
 		Agent<String, String> researcher = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.build();
 		Agent<String, String> reviewer = ChatClientAgent
 			.of(ChatClient.create(new ScriptedChatModel().reply("Approved: no umbrella needed")));

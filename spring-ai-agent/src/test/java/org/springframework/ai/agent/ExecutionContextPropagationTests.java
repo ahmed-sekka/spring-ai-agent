@@ -30,8 +30,8 @@ import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeListener;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.serialization.SerializableStorage;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
@@ -149,7 +149,7 @@ class ExecutionContextPropagationTests {
 
 		List<String> nodePaths = new CopyOnWriteArrayList<>();
 		Graph<String, String> graph = Graph.builder().inputType(String.class).outputType(String.class).build(g -> {
-			var research = AgentNodes.subgraph("research", AgentGraphs.toolCallLoop());
+			var research = AgentNodes.subgraph("research", ToolCallLoop.create());
 			g.edge(g.start, research).edge(research, g.end);
 		});
 		Agent<String, String> agent = ModelGraphAgent.builder(graph, chatModel)
@@ -173,13 +173,13 @@ class ExecutionContextPropagationTests {
 	@Test
 	void graphRequiringModelIsRejectedWithoutModel() {
 		Graph<String, String> graph = Graph.builder().inputType(String.class).outputType(String.class).build(g -> {
-			var research = AgentNodes.subgraph("research", AgentGraphs.toolCallLoop());
+			var research = AgentNodes.subgraph("research", ToolCallLoop.create());
 			g.edge(g.start, research).edge(research, g.end);
 		});
 
 		assertThatIllegalStateException().isThrownBy(() -> GraphAgent.builder(graph).build())
 			.withMessageContaining("[research] require a context that ExecutionContext does not provide");
-		assertThatIllegalStateException().isThrownBy(() -> GraphAgent.builder(AgentGraphs.toolCallLoop()).build())
+		assertThatIllegalStateException().isThrownBy(() -> GraphAgent.builder(ToolCallLoop.create()).build())
 			.withMessageContaining("ModelGraphAgent.builder(graph, chatModel)");
 	}
 
@@ -187,7 +187,7 @@ class ExecutionContextPropagationTests {
 	void nestedGraphAgentUsesItsOwnModelAndSeesOuterMessages() {
 		ScriptedChatModel outerModel = new ScriptedChatModel().reply("outer answer");
 		ScriptedChatModel innerModel = new ScriptedChatModel().reply("inner answer");
-		Agent<String, String> inner = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), innerModel).build();
+		Agent<String, String> inner = ModelGraphAgent.builder(ToolCallLoop.create(), innerModel).build();
 
 		Graph<String, String> graph = Graph.builder().inputType(String.class).outputType(String.class).build(g -> {
 			var first = AgentNodes.callModel("first");
@@ -216,7 +216,7 @@ class ExecutionContextPropagationTests {
 	void nestedAgentSendsItsOwnInstructions(ExecutionContextPropagation propagation, String seenByInnerModel) {
 		ScriptedChatModel outerModel = new ScriptedChatModel().reply("outer answer");
 		ScriptedChatModel innerModel = new ScriptedChatModel().reply("inner answer");
-		Agent<String, String> inner = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), innerModel)
+		Agent<String, String> inner = ModelGraphAgent.builder(ToolCallLoop.create(), innerModel)
 			.instructions("You are a researcher")
 			.build();
 		List<Message> outerMessages = new ArrayList<>();

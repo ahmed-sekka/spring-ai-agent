@@ -29,8 +29,8 @@ import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.NodeInterceptor;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.frame.ChatModelFrame.TextDelta;
@@ -56,12 +56,11 @@ class NestedAgentFeaturesTests {
 		ScriptedChatModel model = new ScriptedChatModel().reply("Hello there");
 		Agent<String, String> outer;
 		if (kind.equals("fragment")) {
-			outer = ModelGraphAgent.builder(graph(AgentNodes.subgraph("inner", AgentGraphs.toolCallLoop())), model)
-				.build();
+			outer = ModelGraphAgent.builder(graph(AgentNodes.subgraph("inner", ToolCallLoop.create())), model).build();
 		}
 		else {
 			Agent<String, String> inner = kind.equals("chat") ? ChatClientAgent.of(ChatClient.create(model))
-					: ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), model).build();
+					: ModelGraphAgent.builder(ToolCallLoop.create(), model).build();
 			outer = GraphAgent.builder(graph(AgentNodes.subAgent("inner", inner))).build();
 		}
 		List<String> deltas = new ArrayList<>();
@@ -140,7 +139,7 @@ class NestedAgentFeaturesTests {
 				: new ScriptedChatModel().reply("Hi");
 		return switch (kind) {
 			case "chat" -> ChatClientAgent.builder(ChatClient.create(model)).enable(feature).build();
-			case "model" -> ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), model).enable(feature).build();
+			case "model" -> ModelGraphAgent.builder(ToolCallLoop.create(), model).enable(feature).build();
 			case "graph" -> GraphAgent.builder(
 					graph(AgentNodes.builder("work").inputType(String.class).outputType(String.class).action(value -> {
 						if (failure) {

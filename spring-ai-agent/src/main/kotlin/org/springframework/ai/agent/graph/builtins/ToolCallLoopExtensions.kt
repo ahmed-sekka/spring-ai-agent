@@ -20,7 +20,7 @@ import org.springframework.ai.graph.Graph
 import org.springframework.core.ParameterizedTypeReference
 
 /**
- * Variant of [AgentGraphs.toolCallLoop] leveraging Kotlin reified type parameters, which
+ * Variant of [ToolCallLoop.builder] leveraging Kotlin reified type parameters, which
  * allows capturing generic types such as `toolCallLoop<Order, List<Item>>()`. A `String`
  * input is sent as is, any other input serialized as JSON.
  *
@@ -29,16 +29,21 @@ import org.springframework.core.ParameterizedTypeReference
  * @param O the output type of the graph, asked as a structured answer unless it is `String`
  */
 inline fun <reified I : Any, reified O : Any> toolCallLoop(): Graph<I, O> =
-	AgentGraphs.toolCallLoop(object : ParameterizedTypeReference<I>() {}, object : ParameterizedTypeReference<O>() {})
+	ToolCallLoop.builder()
+		.inputType(object : ParameterizedTypeReference<I>() {})
+		.outputType(object : ParameterizedTypeReference<O>() {})
+		.build()
 
 /**
- * Variant of [AgentGraphs.toolCallLoop] leveraging Kotlin reified type parameters, which
- * sends the user message created by [prompt] from the input.
+ * Variant of [ToolCallLoop.builder] leveraging Kotlin reified type parameters, which
+ * sends the user message created by [inputMapper] from the input.
  *
  * @author Sebastien Deleuze
  * @param I the input type of the graph
  * @param O the output type of the graph, asked as a structured answer unless it is `String`
  */
-inline fun <reified I : Any, reified O : Any> toolCallLoop(noinline prompt: (I) -> String): Graph<I, O> =
-	AgentGraphs.toolCallLoop(object : ParameterizedTypeReference<I>() {}, prompt,
-			object : ParameterizedTypeReference<O>() {})
+inline fun <reified I : Any, reified O : Any> toolCallLoop(noinline inputMapper: (I) -> String): Graph<I, O> =
+	ToolCallLoop.builder()
+		.inputType(object : ParameterizedTypeReference<I>() {}, inputMapper)
+		.outputType(object : ParameterizedTypeReference<O>() {})
+		.build()

@@ -27,8 +27,8 @@ import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.StructuredResponse;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
@@ -94,7 +94,7 @@ class StructuredOutputTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("{\"city\":\"Paris\",\"sunny\":true}");
 		WeatherTools weatherTools = new WeatherTools();
-		Agent<String, Forecast> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(Forecast.class), chatModel)
+		Agent<String, Forecast> agent = ModelGraphAgent.builder(ToolCallLoop.create(Forecast.class), chatModel)
 			.tools(weatherTools)
 			.instructions("You are a weather assistant")
 			.build();
@@ -119,7 +119,7 @@ class StructuredOutputTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("{\"city\":\"Paris\",\"sunny\":true}");
 		Agent<Trip, Forecast> forecaster = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(Trip.class, Forecast.class), chatModel)
+			.builder(ToolCallLoop.builder().inputType(Trip.class).outputType(Forecast.class).build(), chatModel)
 			.tools(new WeatherTools())
 			.instructions("Forecast the weather of the trip given as JSON")
 			.build();

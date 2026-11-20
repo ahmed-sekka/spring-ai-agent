@@ -30,8 +30,8 @@ import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeListener;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.tools.AgentTools;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -89,7 +89,7 @@ class AgentAsToolTests {
 			.replyWithToolCall("translator", "{\"text\":\"hello\",\"language\":\"French\"}")
 			.reply("'hello' in French is 'bonjour'");
 		List<String> steps = new CopyOnWriteArrayList<>();
-		Agent<String, String> parent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> parent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.toolCallbacks(translatorTool)
 			.attribute(CALLER, ctx -> new Caller(ctx.getRunId().sessionId()))
 			.listener(new NodeListener() {

@@ -62,8 +62,8 @@ import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeInterceptor;
 import org.springframework.ai.agent.graph.NodeListener;
 import org.springframework.ai.agent.graph.NodeResumeState;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.serialization.SerializableStorage;
 import org.springframework.ai.agent.tools.ToolCallInterceptor;
 import org.springframework.ai.chat.client.ChatClient;
@@ -658,7 +658,7 @@ class CheckpointerFeatureTests {
 				return "And tomorrow?";
 			})
 			.build();
-		var weather = AgentNodes.subgraph("weather", AgentGraphs.toolCallLoop());
+		var weather = AgentNodes.subgraph("weather", ToolCallLoop.create());
 		var followUp = AgentNodes.callModel("followUp");
 		Graph<String, String> graph = Graph.builder()
 			.inputType(String.class)
@@ -763,7 +763,7 @@ class CheckpointerFeatureTests {
 			.failure("simulated outage")
 			.reply("Sunny in Paris");
 		WeatherTools weatherTools = new WeatherTools();
-		Agent<String, String> researcher = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			.build();
 
@@ -839,7 +839,7 @@ class CheckpointerFeatureTests {
 			approvals.add(answer);
 			return jp.proceed(name, arguments, context);
 		};
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			.interceptor(approval)
 			.enable(new CheckpointerFeature(checkpointer))
@@ -910,7 +910,7 @@ class CheckpointerFeatureTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("{\"city\":\"Paris\",\"sunny\":true}");
 		AtomicBoolean fail = new AtomicBoolean(true);
-		Agent<String, Forecast> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(Forecast.class), chatModel)
+		Agent<String, Forecast> agent = ModelGraphAgent.builder(ToolCallLoop.create(Forecast.class), chatModel)
 			.tools(new WeatherTools())
 			.enable(new CheckpointerFeature())
 			.interceptor((NodeInterceptor) (jp, node, input, context) -> {

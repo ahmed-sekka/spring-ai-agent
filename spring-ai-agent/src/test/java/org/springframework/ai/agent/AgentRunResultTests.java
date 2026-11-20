@@ -29,8 +29,8 @@ import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
@@ -54,7 +54,7 @@ class AgentRunResultTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().usage(10, 5)
 			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(new WeatherTools())
 			.build();
 		RunIdentification runId = RunIdentification.random();
@@ -88,7 +88,7 @@ class AgentRunResultTests {
 	@Test
 	void streamedRunCompletesWithItsResult() throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().usage(10, 5).reply("Sunny in Paris");
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).build();
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel).build();
 		List<AgentEvent> events = new ArrayList<>();
 
 		try (AgentRun<String> run = agent.run("Weather in Paris?")) {
@@ -110,7 +110,7 @@ class AgentRunResultTests {
 	@Test
 	void usageIncludesNestedAgents() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().usage(7, 3).reply("Sunny in Paris");
-		Agent<String, String> researcher = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).build();
+		Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel).build();
 		Node<String, String> research = AgentNodes.subAgent("research", researcher);
 		Agent<String, String> agent = GraphAgent.builder(graph(research)).build();
 
@@ -168,7 +168,7 @@ class AgentRunResultTests {
 	private static Agent<String, String> researcher() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
-		return ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).tools(new WeatherTools()).build();
+		return ModelGraphAgent.builder(ToolCallLoop.create(), chatModel).tools(new WeatherTools()).build();
 	}
 
 	private static AgentRunResult<String> result(Agent<String, String> agent, String input, RunIdentification runId,
