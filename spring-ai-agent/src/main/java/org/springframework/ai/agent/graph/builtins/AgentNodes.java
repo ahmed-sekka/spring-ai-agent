@@ -219,16 +219,6 @@ public final class AgentNodes {
 	}
 
 	/**
-	 * Create a pass-through node that prints its input to standard output.
-	 */
-	public static <I> Node<I, I> sout(String name, Class<I> type) {
-		return builder(name).inputType(type).outputType(type).action(i -> {
-			System.out.printf("Node %s: %s%n", name, i);
-			return i;
-		}).build();
-	}
-
-	/**
 	 * First stage of the context-aware node builder.
 	 */
 	public static class PartialBuilder extends Node.PartialBuilder {
