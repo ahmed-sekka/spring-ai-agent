@@ -25,6 +25,7 @@ import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
+import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
@@ -110,6 +111,34 @@ class StructuredOutputTests {
 	}
 
 	/**
+	 * A single-task agent taking a record, sent to the model as JSON, its instructions
+	 * describing the task, used as a typed step of a larger workflow.
+	 */
+	@Test
+	void typedModelAgentAsSubAgent() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.reply("{\"city\":\"Paris\",\"sunny\":true}");
+		Agent<Trip, Forecast> forecaster = ModelGraphAgent
+			.builder(AgentGraphs.toolCallLoop(Trip.class, Forecast.class), chatModel)
+			.tools(new WeatherTools())
+			.instructions("Forecast the weather of the trip given as JSON")
+			.build();
+		Graph<Trip, String> graph = Graph.builder().inputType(Trip.class).outputType(String.class).build(g -> {
+			Node<Trip, Forecast> forecast = AgentNodes.subAgent("forecast", forecaster);
+			g.edge(g.start, forecast)
+				.transformingEdge(forecast, g.end,
+						f -> (f.sunny() ? "Pack sunglasses for " : "Pack an umbrella for ") + f.city());
+		});
+		Agent<Trip, String> planner = GraphAgent.builder(graph).build();
+
+		assertThat(planner.result(new Trip("Paris", 3)).output()).isEqualTo("Pack sunglasses for Paris");
+		Prompt first = chatModel.getPrompts().get(0);
+		assertThat(first.getUserMessage().getText()).startsWith("{\"city\":\"Paris\",\"days\":3}");
+		assertThat(first.getSystemMessage().getText()).startsWith("Forecast the weather of the trip given as JSON")
+			.contains("JSON Schema");
+	}
+
+	/**
 	 * A {@link ChatClientAgent} taking a {@code String} and answering with a record,
 	 * converted by the client structured output support.
 	 */
@@ -120,6 +149,9 @@ class StructuredOutputTests {
 
 		assertThat(agent.result("Forecast for Paris?").output()).isEqualTo(new Forecast("Paris", true));
 		assertThat(chatModel.lastPrompt().getUserMessage().getText()).startsWith("Forecast for Paris?");
+	}
+
+	record Trip(String city, int days) {
 	}
 
 	record Forecast(String city, boolean sunny) {

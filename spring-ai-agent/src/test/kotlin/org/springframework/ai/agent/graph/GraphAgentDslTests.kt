@@ -27,6 +27,7 @@ import org.springframework.ai.agent.WeatherTools
 import org.springframework.ai.agent.attributeKey
 import org.springframework.ai.agent.graph.builtins.AgentGraphs
 import org.springframework.ai.agent.graph.builtins.AgentNodes
+import org.springframework.ai.agent.graph.builtins.toolCallLoop
 import org.springframework.ai.agent.model.SimpleModelAccessor
 import org.springframework.ai.chat.messages.SystemMessage
 import org.springframework.ai.chat.messages.UserMessage
@@ -206,6 +207,32 @@ class GraphAgentDslTests {
 
 		assertThat(agent.result("Weather in Paris?").output()).isEqualTo("SUNNY IN PARIS!")
 		assertThat(weatherTools.invocations).hasValue(1)
+	}
+
+	@Test
+	fun `modelGraphAgent with a typed tool call loop`() {
+		val chatModel = ScriptedChatModel().replyWithToolCall("getWeather", """{"city":"Paris"}""")
+			.reply("""{"Paris":20}""")
+		val weatherTools = WeatherTools()
+		val graph = toolCallLoop<List<String>, Map<String, Int>>()
+		val agent = ModelGraphAgent.builder(graph, chatModel).tools(weatherTools).build()
+
+		assertThat(graph.inputType).isEqualTo(object : ParameterizedTypeReference<List<String>>() {})
+		assertThat(agent.result(listOf("Paris")).output()).containsExactlyEntriesOf(mapOf("Paris" to 20))
+		assertThat(chatModel.prompts.first().userMessage.text).isEqualTo("""["Paris"]""")
+		assertThat(weatherTools.invocations).hasValue(1)
+	}
+
+	@Test
+	fun `modelGraphAgent with a typed tool call loop and a prompt`() {
+		val chatModel = ScriptedChatModel().reply("Sunny everywhere")
+
+		val agent = modelGraphAgent<List<String>, String>(chatModel) {
+			start then subgraph("loop", toolCallLoop<List<String>, String> { "Weather in ${it.joinToString()}?" }) then end
+		}
+
+		assertThat(agent.result(listOf("Paris", "Lyon")).output()).isEqualTo("Sunny everywhere")
+		assertThat(chatModel.lastPrompt().userMessage.text).isEqualTo("Weather in Paris, Lyon?")
 	}
 
 }
