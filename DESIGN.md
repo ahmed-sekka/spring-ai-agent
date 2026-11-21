@@ -71,6 +71,7 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
 
 - A call sends the instructions as a system message, followed by a snapshot of the conversation, calls the model outside of the conversation lock, then appends the request and the reply in a single update.
 - `callStructured(..)` also sends format instructions, not stored either, and keeps the tools available: its `StructuredResponse<T>` holds the converted value, or the tool calls to execute.
+- `executeToolCalls(..)` sends the message of a `ToolExecutionException`, thrown by a failing `@Tool` method or function, to the model as the result of the call, like a `ChatClient` does by default, so the model can recover. Other exceptions, like a tool name unknown to the agent, fail the call.
 - The model is called through a `ModelAccessor`: `SimpleModelAccessor` wraps a `ChatModel`, and a custom one can switch models per call.
 
 ## Graphs

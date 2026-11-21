@@ -29,6 +29,7 @@ import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallStartedEvent;
 import org.springframework.ai.agent.model.ModelListener;
+import org.springframework.ai.agent.tools.ToolEvent.ToolCallFailedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
 import org.springframework.ai.agent.tools.ToolListener;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -95,6 +96,26 @@ class AgentGraphsTests {
 		var toolResponseMessage = (ToolResponseMessage) chatModel.lastPrompt().getInstructions().get(2);
 		assertThat(toolResponseMessage.getResponses().get(0).responseData())
 			.isEqualTo("{\"city\":\"Paris\",\"celsius\":20}");
+	}
+
+	@Test
+	void toolCallLoopSendsToolFailureToTheModel() {
+		ScriptedChatModel chatModel = new ScriptedChatModel()
+			.replyWithToolCall("getTemperature", "{\"city\":\"Atlantis\"}")
+			.reply("Atlantis is unknown");
+		var temperatureTool = FunctionToolCallback.<City, Temperature>builder("getTemperature", city -> {
+			throw new IllegalArgumentException("Unknown city: " + city.city());
+		}).description("Get the temperature of a city").inputType(City.class).build();
+		List<String> events = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+			.toolCallbacks(temperatureTool)
+			.enable(new Recorder(events))
+			.build();
+
+		assertThat(agent.result("Temperature in Atlantis?").output()).isEqualTo("Atlantis is unknown");
+		assertThat(events).containsExactly("llm", "tool:getTemperature", "tool-failed:getTemperature", "llm");
+		var toolResponseMessage = (ToolResponseMessage) chatModel.lastPrompt().getInstructions().get(2);
+		assertThat(toolResponseMessage.getResponses().get(0).responseData()).contains("Unknown city: Atlantis");
 	}
 
 	@Test
@@ -174,6 +195,11 @@ class AgentGraphsTests {
 				@Override
 				public void onToolCallStarted(ToolCallStartedEvent event) {
 					Recorder.this.events.add("tool:" + event.name());
+				}
+
+				@Override
+				public void onToolCallFailed(ToolCallFailedEvent event) {
+					Recorder.this.events.add("tool-failed:" + event.name());
 				}
 
 			});

@@ -26,6 +26,9 @@ import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
+import org.springframework.ai.tool.execution.ToolExecutionException;
+import org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.resolution.StaticToolCallbackResolver;
 import org.springframework.ai.tool.resolution.ToolCallbackResolver;
 
@@ -37,6 +40,10 @@ import org.springframework.ai.tool.resolution.ToolCallbackResolver;
  * @author Christian Tzolov
  */
 public class ToolsContext {
+
+	private static final ToolExecutionExceptionProcessor exceptionProcessor = DefaultToolExecutionExceptionProcessor
+		.builder()
+		.build();
 
 	private final ToolCallbackResolver toolCallbackResolver;
 
@@ -52,6 +59,11 @@ public class ToolsContext {
 	 * publishing its {@link ToolEvent events}. The tool is resolved with the name the
 	 * interceptors proceed with, and gets {@code context} from its {@link ToolContext},
 	 * see {@link ExecutionContext#from(Map)}.
+	 * <p>
+	 * A {@link ToolExecutionException}, thrown by a tool like a {@code @Tool} method
+	 * failing, is published as a {@link ToolCallFailedEvent}, then turned into the result
+	 * sent to the model, like a {@code ChatClient} does by default, so the model can
+	 * recover. Other exceptions fail the call.
 	 * @throws IllegalStateException if no tool has the name the interceptors proceed with
 	 */
 	public ToolResult executeToolCall(ToolCall toolCall, ExecutionContext context) {
@@ -65,6 +77,9 @@ public class ToolsContext {
 		}
 		catch (RuntimeException ex) {
 			context.getPipeline().publish(new ToolCallFailedEvent(path, toolCall.name(), toolCall.arguments(), ex));
+			if (ex instanceof ToolExecutionException toolEx) {
+				return new ToolResult(toolCall, exceptionProcessor.process(toolEx));
+			}
 			throw ex;
 		}
 		context.getPipeline().publish(new ToolCallCompletedEvent(path, toolCall.name(), toolCall.arguments(), result));

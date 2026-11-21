@@ -18,7 +18,6 @@ package org.springframework.ai.agent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
@@ -59,7 +58,6 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
-import org.springframework.ai.tool.function.FunctionToolCallback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -271,23 +269,21 @@ class ExecutionPipelineTests {
 
 	@Test
 	void failureEventsOfAToolCall() {
+		// A tool unknown to the agent fails the call, unlike a failure of the tool
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}");
-		var failingTool = FunctionToolCallback.builder("getWeather", (Map<String, String> arguments) -> {
-			throw new IllegalStateException("weather service down");
-		}).description("Get the weather").inputType(Map.class).build();
 		FailureRecorder recorder = new FailureRecorder();
 		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
-			.toolCallbacks(failingTool)
 			.enable(recorder)
 			.build();
 
+		String error = "Tool Callback could not be resolved: getWeather";
 		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result("Weather in Paris?").output());
-		assertThat(recorder.events).containsExactly("tool getWeather({\"city\":\"Paris\"}): weather service down",
+		assertThat(recorder.events).containsExactly("tool getWeather({\"city\":\"Paris\"}): " + error,
 				"node nodeExecuteTool([ToolCall[id=call-1, type=function, name=getWeather, "
-						+ "arguments={\"city\":\"Paris\"}]]): weather service down",
+						+ "arguments={\"city\":\"Paris\"}]]): " + error,
 				"agent: RunException");
 		assertThat(recorder.runFailures).singleElement()
-			.satisfies(error -> assertThat(error).rootCause().hasMessage("weather service down"));
+			.satisfies(failure -> assertThat(failure).rootCause().hasMessage(error));
 	}
 
 	@Test

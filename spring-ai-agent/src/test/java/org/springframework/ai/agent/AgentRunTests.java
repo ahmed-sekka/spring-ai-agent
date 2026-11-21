@@ -322,13 +322,9 @@ class AgentRunTests {
 
 	@Test
 	void lifecycleEventsArePublishedBeforeTheFailure() {
+		// A tool unknown to the agent fails the run, unlike a failure of the tool
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}");
-		ToolCallback failingTool = FunctionToolCallback.builder("getWeather", (Map<String, String> arguments) -> {
-			throw new IllegalStateException("weather service down");
-		}).description("Get the weather").inputType(Map.class).build();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
-			.toolCallbacks(failingTool)
-			.build();
+		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).build();
 
 		List<AgentEvent> events = new ArrayList<>();
 		assertThatExceptionOfType(RunException.class)
@@ -340,7 +336,7 @@ class AgentRunTests {
 					"NodeCompleted nodeSendInput", "NodeStarted nodeExecuteTool", "ToolCallStarted getWeather",
 					"ToolCallFailed getWeather", "NodeFailed nodeExecuteTool", "AgentFailed", "RunFailed");
 		assertThat(((RunFailedEvent) events.get(events.size() - 1)).error())
-			.hasRootCauseMessage("weather service down");
+			.hasRootCauseMessage("Tool Callback could not be resolved: getWeather");
 	}
 
 	@Test
