@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,7 +34,9 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
 
 /**
  * Context for an agent invocation, providing its conversation, storage, attributes, model
@@ -101,6 +104,18 @@ public class ExecutionContext {
 	private @Nullable ResumeState resumeState;
 
 	private @Nullable Object resumeValue;
+
+	/**
+	 * The key of the interruption point in progress, see
+	 * {@link #withInterruptionPoint(String, Supplier)}, only used on the root context.
+	 */
+	private @Nullable String interruptionPoint;
+
+	/**
+	 * The key of the point the run is interrupted at, see {@link #getInterruption()},
+	 * only used on the root context.
+	 */
+	private @Nullable String interruption;
 
 	/**
 	 * Constructor for root contexts.
@@ -410,6 +425,7 @@ public class ExecutionContext {
 				() -> "The resume state can only be set on a root context, not on the context at path '%s'"
 					.formatted(getPath()));
 		this.resumeState = resumeState;
+		this.interruption = resumeState.getInterruption();
 	}
 
 	/**
@@ -461,11 +477,57 @@ public class ExecutionContext {
 	/**
 	 * Return and clear the value the run is resumed with, held by the {@link #getRoot()
 	 * root context}, or {@code null} if none or already consumed.
+	 * @throws IllegalStateException if the run was interrupted at another point, or if
+	 * the value is not of the given type
 	 */
+	@SuppressWarnings("unchecked")
 	public <R> @Nullable R consumeResumeValue(ParameterizedTypeReference<R> resumeType) {
-		Object result = this.root.resumeValue;
-		this.root.resumeValue = null;
-		return (R) result;
+		ExecutionContext root = this.root;
+		String key = (root.interruptionPoint != null ? root.interruptionPoint : getPath());
+		Object value = root.resumeValue;
+		if (value == null) {
+			root.interruption = key;
+			return null;
+		}
+		String interruption = root.interruption;
+		Assert.state(interruption == null || interruption.equals(key),
+				() -> "Run %s was interrupted at '%s', not at '%s': only one interruption per step is supported, and a resumed step must ask again from the same point"
+					.formatted(this.runId, interruption, key));
+		root.resumeValue = null;
+		root.interruption = null;
+		Class<?> type = ResolvableType.forType(resumeType).resolve();
+		Assert.state(type == null || ClassUtils.isAssignableValue(type, value),
+				() -> "Run %s is resumed at '%s' with a %s, not a %s: %s".formatted(this.runId, key,
+						value.getClass().getName(), resumeType.getType().getTypeName(), value));
+		return (R) value;
+	}
+
+	/**
+	 * Run an action as an interruption point, to which a resume value asked for during
+	 * the action is addressed, instead of the {@link #getPath() path} of the context
+	 * asking for it. The point is identified by the path of this context and the given
+	 * name, which must be the same when the interrupted step runs again on resume.
+	 * @param name the name of the point, unique within this context
+	 * @param action the action to run
+	 * @see #consumeResumeValue(ParameterizedTypeReference)
+	 */
+	public <T> T withInterruptionPoint(String name, Supplier<T> action) {
+		ExecutionContext root = this.root;
+		String previous = root.interruptionPoint;
+		root.interruptionPoint = getPath() + name;
+		try {
+			return action.get();
+		}
+		finally {
+			root.interruptionPoint = previous;
+		}
+	}
+
+	/**
+	 * Return the key of the point the run is interrupted at, or {@code null} if none.
+	 */
+	public @Nullable String getInterruption() {
+		return this.root.interruption;
 	}
 
 	private void restoreFrom(ResumeState state) {

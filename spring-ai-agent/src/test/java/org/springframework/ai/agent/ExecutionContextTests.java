@@ -38,6 +38,7 @@ import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +63,8 @@ class ExecutionContextTests {
 	static final AttributeKey<Integer> LIMIT = AttributeKey.of("limit", Integer.class);
 
 	static final SerializableStorage.Key<Integer> SPENT = SerializableStorage.Key.of("spent", Integer.class);
+
+	static final ParameterizedTypeReference<String> STRING_TYPE = ParameterizedTypeReference.forType(String.class);
 
 	static final Clock FIXED = Clock.fixed(Instant.parse("2026-09-10T12:00:00Z"), ZoneOffset.UTC);
 
@@ -226,6 +229,56 @@ class ExecutionContextTests {
 		assertThatIllegalStateException().isThrownBy(() -> context.restoreResumeState(NodeResumeState.class))
 			.withMessageStartingWith("The resume state of the context at path '' of run")
 			.withMessageContaining("is a ResumeState, not a NodeResumeState");
+	}
+
+	@Test
+	void resumeValueIsReturnedToTheInterruptionPoint() {
+		ExecutionContext context = TestContexts.root();
+		context.withInterruptionPoint("approve", () -> context.consumeResumeValue(STRING_TYPE));
+		assertThat(context.getInterruption()).isEqualTo("approve");
+		context.setResumeValue("approved");
+
+		assertThat(context.withInterruptionPoint("approve", () -> context.consumeResumeValue(STRING_TYPE)))
+			.isEqualTo("approved");
+		assertThat(context.getInterruption()).isNull();
+	}
+
+	@Test
+	void interruptionPointIsPrefixedWithThePath() {
+		ExecutionContext context = TestContexts.root().nested("sub");
+		context.withInterruptionPoint("approve", () -> context.consumeResumeValue(STRING_TYPE));
+
+		assertThat(context.getInterruption()).isEqualTo("sub/approve");
+	}
+
+	@Test
+	void interruptionPointIsRestoredAfterTheAction() {
+		ExecutionContext context = TestContexts.root();
+		context.withInterruptionPoint("outer", () -> context.withInterruptionPoint("inner", () -> null));
+		context.consumeResumeValue(STRING_TYPE);
+
+		assertThat(context.getInterruption()).isEqualTo("");
+	}
+
+	@Test
+	void resumeValueIsRejectedFromAnotherInterruptionPoint() {
+		ExecutionContext context = TestContexts.root();
+		context.withInterruptionPoint("approve", () -> context.consumeResumeValue(STRING_TYPE));
+		context.setResumeValue("approved");
+
+		assertThatIllegalStateException()
+			.isThrownBy(() -> context.withInterruptionPoint("reject", () -> context.consumeResumeValue(STRING_TYPE)))
+			.withMessageContaining("was interrupted at 'approve', not at 'reject'")
+			.withMessageContaining("a resumed step must ask again from the same point");
+	}
+
+	@Test
+	void resumeValueIsRejectedWithAnotherType() {
+		ExecutionContext context = TestContexts.root();
+		context.setResumeValue(42);
+
+		assertThatIllegalStateException().isThrownBy(() -> context.consumeResumeValue(STRING_TYPE))
+			.withMessageContaining("with a java.lang.Integer, not a java.lang.String");
 	}
 
 	@Test

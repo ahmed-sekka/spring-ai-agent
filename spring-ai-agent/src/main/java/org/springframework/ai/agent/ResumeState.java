@@ -81,6 +81,12 @@ public class ResumeState {
 
 	private final @Nullable Usage usage;
 
+	/**
+	 * The key of the point the run was interrupted at, see
+	 * {@link ExecutionContext#getInterruption()}.
+	 */
+	private @Nullable String interruption;
+
 	@JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
 	public ResumeState(@JsonProperty("serializedConversation") List<JsonNode> serializedConversation,
 			@JsonProperty("serializedStorage") Map<String, JsonNode> serializedStorage,
@@ -146,6 +152,20 @@ public class ResumeState {
 	 */
 	public @Nullable Usage getUsage() {
 		return this.usage;
+	}
+
+	/**
+	 * The key of the point the run was interrupted at, or {@code null} if none.
+	 */
+	public @Nullable String getInterruption() {
+		return this.interruption;
+	}
+
+	/**
+	 * Record the interruption on the root snapshot before saving it again.
+	 */
+	public void setInterruption(@Nullable String interruption) {
+		this.interruption = interruption;
 	}
 
 }

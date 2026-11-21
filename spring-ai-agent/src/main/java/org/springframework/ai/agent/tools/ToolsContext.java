@@ -71,9 +71,13 @@ public class ToolsContext {
 		context.getPipeline().publish(new ToolCallStartedEvent(path, toolCall.name(), toolCall.arguments()));
 		String result;
 		try {
-			result = context.getPipeline()
-				.intercept(ToolCallInterceptor.class, this::call)
-				.proceed(toolCall.name(), toolCall.arguments(), context);
+			// The tool calls of the step come back unchanged from the checkpoint on
+			// resume
+			result = context.withInterruptionPoint(
+					toolCall.name() + "#" + toolCall.id() + "(" + toolCall.arguments() + ")",
+					() -> context.getPipeline()
+						.intercept(ToolCallInterceptor.class, this::call)
+						.proceed(toolCall.name(), toolCall.arguments(), context));
 		}
 		catch (RuntimeException ex) {
 			context.getPipeline().publish(new ToolCallFailedEvent(path, toolCall.name(), toolCall.arguments(), ex));

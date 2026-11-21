@@ -19,6 +19,7 @@ package org.springframework.ai.agent.checkpointer;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +32,7 @@ import io.spring.streamsource.Source;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.ai.agent.Agent;
@@ -356,6 +358,25 @@ class CheckpointerFeatureTests {
 		assertThat(e.getPayload().toString()).contains("String");
 		assertThat(agent.resumeResult(e.getRunId(), 18).output()).isEqualTo(18);
 		assertThat(executed.get()).isFalse();
+	}
+
+	@Test
+	void resumeWithAValueOfTheWrongTypeFails() {
+		Node<String, String> prepare = prepare();
+		Node<String, Integer> gate = AgentNodes.interrupt("gate", String.class, Integer.class, s -> "How many?");
+		Graph<String, Integer> graph = Graph.builder()
+			.inputType(String.class)
+			.outputType(Integer.class)
+			.build(g -> g.edge(g.start, prepare).edge(prepare, gate).edge(gate, g.end));
+		Agent<String, Integer> agent = GraphAgent.builder(graph).enable(new CheckpointerFeature()).build();
+
+		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result("apples"))
+			.actual();
+		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.resumeResult(e.getRunId(), "three"))
+			.havingCause()
+			.isInstanceOf(IllegalStateException.class)
+			.withMessageContaining("Integer");
 	}
 
 	@ParameterizedTest
@@ -858,6 +879,100 @@ class CheckpointerFeatureTests {
 		assertThat(chatModel.lastPrompt().getInstructions()).extracting(Message::getMessageType)
 			.containsExactly(MessageType.USER, MessageType.ASSISTANT, MessageType.TOOL);
 		assertThat(checkpointer.getLatestSnapshot(e.getRunId())).isNull();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "memory, Lyon", "memory, Paris", "file, Lyon", "file, Paris" })
+	void secondToolCallApprovalOfTheSameStepFailsInsteadOfApprovingTheFirstOneAgain(String kind, String secondCity,
+			@TempDir File dir) {
+		Checkpointer checkpointer = (kind.equals("file") ? new FileCheckpointer(dir) : new InMemoryCheckpointer());
+		AssistantMessage toolCalls = AssistantMessage.builder()
+			.content("")
+			.properties(Map.of())
+			.toolCalls(
+					List.of(new AssistantMessage.ToolCall("call-1", "function", "getWeather", "{\"city\":\"Paris\"}"),
+							new AssistantMessage.ToolCall("call-2", "function", "getWeather",
+									"{\"city\":\"" + secondCity + "\"}")))
+			.build();
+		ScriptedChatModel chatModel = new ScriptedChatModel().reply(toolCalls).reply("Sunny");
+		WeatherTools weatherTools = new WeatherTools();
+		List<String> approvals = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
+			.tools(weatherTools)
+			.interceptor(approval(approvals))
+			.enable(new CheckpointerFeature(checkpointer))
+			.build();
+
+		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result("Weather?"))
+			.actual();
+		// The answer approves the first call, then the second one interrupts the same
+		// step
+		assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.resumeResult(e.getRunId(), "approved"));
+		assertThat(approvals).containsExactly("approved");
+		assertThat(weatherTools.invocations).hasValue(1);
+
+		// The step runs again, and the first call must not take the answer meant for the
+		// second one
+		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.resumeResult(e.getRunId(), "approved"))
+			.havingCause()
+			.isInstanceOf(IllegalStateException.class)
+			.withMessageContaining("one interruption per step");
+		assertThat(approvals).containsExactly("approved");
+		assertThat(weatherTools.invocations).hasValue(1);
+	}
+
+	@Test
+	void chatClientAgentResumedWithOtherToolCallsFailsInsteadOfApprovingThem() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Nice\"}")
+			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.replyWithToolCall("getWeather", "{\"city\":\"Lyon\"}")
+			.reply("Sunny in Nice and Lyon");
+		WeatherTools weatherTools = new WeatherTools();
+		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(weatherTools).build();
+		List<String> approvals = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = ChatClientAgent.builder(chatClient)
+			.interceptor(approvalAfterTheFirstCall(approvals))
+			.enable(new CheckpointerFeature())
+			.build();
+
+		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result("Weather in Nice and Paris?"))
+			.actual();
+		assertThat(weatherTools.invocations).hasValue(1);
+
+		// The model is called again on resume, and now asks for Lyon instead of Paris
+		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.resumeResult(e.getRunId(), "approved"))
+			.havingCause()
+			.isInstanceOf(IllegalStateException.class)
+			.withMessageContaining("one interruption per step");
+		assertThat(approvals).isEmpty();
+		assertThat(weatherTools.invocations).hasValue(1);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "memory", "file" })
+	void chatClientAgentResumesWithEquivalentJsonArguments(String kind, @TempDir File dir) {
+		Checkpointer checkpointer = (kind.equals("file") ? new FileCheckpointer(dir) : new InMemoryCheckpointer());
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Nice\"}")
+			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.replyWithToolCall("getWeather", "{ \"city\" : \"P\\u0061ris\" }")
+			.reply("Sunny in Nice and Paris");
+		WeatherTools weatherTools = new WeatherTools();
+		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(weatherTools).build();
+		List<String> approvals = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = ChatClientAgent.builder(chatClient)
+			.interceptor(approvalAfterTheFirstCall(approvals))
+			.enable(new CheckpointerFeature(checkpointer))
+			.build();
+
+		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result("Weather in Nice and Paris?"))
+			.actual();
+		assertThat(agent.resumeResult(e.getRunId(), "approved").output()).isEqualTo("Sunny in Nice and Paris");
+		assertThat(approvals).containsExactly("approved");
+		assertThat(weatherTools.invocations).hasValue(2);
 	}
 
 	@Test

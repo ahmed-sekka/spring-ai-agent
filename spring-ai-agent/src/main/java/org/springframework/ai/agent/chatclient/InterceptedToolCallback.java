@@ -17,6 +17,11 @@
 package org.springframework.ai.agent.chatclient;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.tools.ToolCallInterceptor;
@@ -39,6 +44,11 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  * @author Christian Tzolov
  */
 final class InterceptedToolCallback implements ToolCallback {
+
+	private static final JsonMapper ARGUMENTS_MAPPER = JsonMapper.builder()
+		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
+		.build();
 
 	private final ToolCallback delegate;
 
@@ -71,10 +81,11 @@ final class InterceptedToolCallback implements ToolCallback {
 		this.context.getPipeline().publish(new ToolCallStartedEvent(path, name, toolInput));
 		String result;
 		try {
-			result = this.context.getPipeline()
-				.intercept(ToolCallInterceptor.class,
-						(toolName, arguments, ctx) -> this.delegate.call(arguments, toolContext))
-				.proceed(name, toolInput, this.context);
+			result = this.context.withInterruptionPoint(interruptionPoint(name, toolInput),
+					() -> this.context.getPipeline()
+						.intercept(ToolCallInterceptor.class,
+								(toolName, arguments, ctx) -> this.delegate.call(arguments, toolContext))
+						.proceed(name, toolInput, this.context));
 		}
 		catch (RuntimeException ex) {
 			this.context.getPipeline().publish(new ToolCallFailedEvent(path, name, toolInput, ex));
@@ -82,6 +93,26 @@ final class InterceptedToolCallback implements ToolCallback {
 		}
 		this.context.getPipeline().publish(new ToolCallCompletedEvent(path, name, toolInput, result));
 		return result;
+	}
+
+	/**
+	 * Return the name of the interruption point of a tool call, identified by its tool
+	 * name and arguments since its id is not available. The model is called again on
+	 * resume, so JSON arguments are normalized, ignoring whitespace and object property
+	 * order, while other arguments are kept as-is.
+	 */
+	static String interruptionPoint(String name, String arguments) {
+		return name + "(" + normalize(arguments) + ")";
+	}
+
+	private static String normalize(String arguments) {
+		try {
+			return ARGUMENTS_MAPPER.writeValueAsString(ARGUMENTS_MAPPER.readValue(arguments, JsonNode.class));
+		}
+		catch (JacksonException ex) {
+			// Keep non-JSON arguments as-is and let the tool handle malformed input.
+			return arguments;
+		}
 	}
 
 }

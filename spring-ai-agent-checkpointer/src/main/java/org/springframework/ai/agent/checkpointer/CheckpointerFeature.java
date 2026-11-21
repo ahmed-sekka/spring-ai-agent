@@ -18,6 +18,7 @@ package org.springframework.ai.agent.checkpointer;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import tools.jackson.databind.JsonNode;
 
@@ -25,6 +26,7 @@ import org.springframework.ai.agent.AttributeKey;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.Feature;
+import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunHook;
 import org.springframework.ai.agent.chatclient.TurnHook;
@@ -104,6 +106,18 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 	public void onRunCompletion(Object output, ExecutionContext context) {
 		if (startedRun(context)) {
 			this.checkpointer.delete(context.getRunId());
+		}
+	}
+
+	@Override
+	public void onRunInterruption(InteractionRequiredException interruption, ExecutionContext context) {
+		if (startedRun(context)) {
+			ResumeState latest = this.checkpointer.getLatestSnapshot(context.getRunId());
+			String key = context.getInterruption();
+			if (latest != null && !Objects.equals(latest.getInterruption(), key)) {
+				latest.setInterruption(key);
+				this.checkpointer.save(context.getRunId(), latest);
+			}
 		}
 	}
 
