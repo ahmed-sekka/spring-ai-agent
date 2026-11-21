@@ -57,6 +57,8 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 
 	private final Map<String, Node<?, ?>> nodes = new HashMap<>();
 
+	private final Map<Node<?, ?>, List<Edge<?, ?>>> edges = new HashMap<>();
+
 	private final Node<I, I> startNode;
 
 	private final Node<O, O> endNode;
@@ -127,6 +129,22 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 			throw new NoSuchElementException("Node '" + name + "' does not exist");
 		}
 		return result;
+	}
+
+	/**
+	 * Return the first outgoing edge of {@code node}, in insertion order, whose condition
+	 * accepts the given output value of the node.
+	 * @throws IllegalStateException if no outgoing edge accepts the value
+	 */
+	@SuppressWarnings("unchecked")
+	public <T> Edge<T, ?> resolveOutgoingEdge(Node<?, T> node, T value) {
+		for (Edge<?, ?> edge : this.edges.getOrDefault(node, List.of())) {
+			Edge<T, ?> outgoingEdge = (Edge<T, ?>) edge;
+			if (outgoingEdge.getCondition().test(value)) {
+				return outgoingEdge;
+			}
+		}
+		throw new IllegalStateException("Could not transition out of " + node.getName());
 	}
 
 	/**
@@ -221,7 +239,7 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 			this.graph.addNode(destination);
 			Edge<F, T> edge = Edge.of(source, destination, condition, transformer);
 			checkEdge(edge);
-			source.addEdge(edge);
+			this.graph.edges.computeIfAbsent(source, n -> new ArrayList<>(2)).add(edge);
 			return this;
 		}
 
@@ -262,9 +280,6 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 	 * {@link Graph#sequence()}, whose last step has a known output type: a node, the
 	 * start of the graph, or a conversion given its
 	 * {@link TransformedSequenceBuilder#outputType(Class) output type}.
-	 * <p>
-	 * A sequence builder can be built only once, since its nodes keep the edges of their
-	 * graph.
 	 *
 	 * @param <I> the input type of the graph
 	 * @param <O> the output type of the last step

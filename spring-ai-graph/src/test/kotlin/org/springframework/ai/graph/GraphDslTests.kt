@@ -109,9 +109,9 @@ class GraphDslTests {
 		}
 
 		assertThat(graph.nodes).containsExactlyInAnyOrder(graph.startNode, trim, length, graph.endNode)
-		assertThat(graph.startNode.resolveOutgoingEdge(" a ").destination).isSameAs(trim)
-		assertThat(trim.resolveOutgoingEdge("a").destination).isSameAs(length)
-		assertThat(length.resolveOutgoingEdge(1).destination).isSameAs(graph.endNode)
+		assertThat(graph.resolveOutgoingEdge(graph.startNode, " a ").destination).isSameAs(trim)
+		assertThat(graph.resolveOutgoingEdge(trim, "a").destination).isSameAs(length)
+		assertThat(graph.resolveOutgoingEdge(length, 1).destination).isSameAs(graph.endNode)
 	}
 
 	@Test
@@ -134,8 +134,8 @@ class GraphDslTests {
 			trim then end
 		}
 
-		assertThat(graph.startNode.resolveOutgoingEdge(" a ").destination).isSameAs(trim)
-		assertThat(graph.startNode.resolveOutgoingEdge("  ").destination).isSameAs(graph.endNode)
+		assertThat(graph.resolveOutgoingEdge(graph.startNode, " a ").destination).isSameAs(trim)
+		assertThat(graph.resolveOutgoingEdge(graph.startNode, "  ").destination).isSameAs(graph.endNode)
 	}
 
 	@Test
@@ -151,13 +151,13 @@ class GraphDslTests {
 			length then end
 		}
 
-		val positive = graph.startNode.resolveOutgoingEdge(2)
+		val positive = graph.resolveOutgoingEdge(graph.startNode, 2)
 		assertThat(positive.destination).isSameAs(trim)
 		assertThat(positive.transformer.apply(2)).isEqualTo("    x")
-		val negative = graph.startNode.resolveOutgoingEdge(-3)
+		val negative = graph.resolveOutgoingEdge(graph.startNode, -3)
 		assertThat(negative.destination).isSameAs(length)
 		assertThat(negative.transformer.apply(-3)).isEqualTo("---")
-		assertThat(trim.resolveOutgoingEdge("abc").transformer.apply("abc")).isEqualTo(3)
+		assertThat(graph.resolveOutgoingEdge(trim, "abc").transformer.apply("abc")).isEqualTo(3)
 	}
 
 	@Test
@@ -170,8 +170,8 @@ class GraphDslTests {
 			decrement then end
 		}
 
-		assertThat(decrement.resolveOutgoingEdge(1).destination).isSameAs(decrement)
-		assertThat(decrement.resolveOutgoingEdge(0).destination).isSameAs(graph.endNode)
+		assertThat(graph.resolveOutgoingEdge(decrement, 1).destination).isSameAs(decrement)
+		assertThat(graph.resolveOutgoingEdge(decrement, 0).destination).isSameAs(graph.endNode)
 	}
 
 	@Test
