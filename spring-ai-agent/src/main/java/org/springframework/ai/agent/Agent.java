@@ -113,6 +113,9 @@ public interface Agent<I, O> {
 
 	/**
 	 * Start the agent on a producer thread and return a handle to its event stream.
+	 * <p>
+	 * Reuse the identification when retrying, for example with a {@link RetryTemplate}.
+	 * With checkpointing enabled, a failed run resumes from its last checkpoint.
 	 * @param input the agent input
 	 * @param runId the run identification
 	 * @param streaming whether the model is asked to stream its responses, published as
