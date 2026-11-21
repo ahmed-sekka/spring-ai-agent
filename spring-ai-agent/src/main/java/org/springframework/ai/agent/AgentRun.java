@@ -269,7 +269,8 @@ public final class AgentRun<O> implements AutoCloseable {
 	/**
 	 * Close the run, interrupting the agent if it is still running.
 	 * <p>
-	 * Wait for the producer to finish and discard unread events.
+	 * Wait for the producer to finish and discard unread events, so the stream must not
+	 * be consumed after closing.
 	 */
 	@Override
 	public void close() {

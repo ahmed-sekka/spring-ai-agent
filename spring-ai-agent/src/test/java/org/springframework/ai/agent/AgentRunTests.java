@@ -384,6 +384,39 @@ class AgentRunTests {
 	}
 
 	@Test
+	void receivingFromARunClosedWhileRunningThrowsItsCancellation() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		Node<String, String> slow = Node.builder("slow")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action(input -> {
+				started.countDown();
+				try {
+					Thread.sleep(60_000);
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+				return input;
+			})
+			.build();
+		Graph<String, String> graph = Graph.builder()
+			.inputType(String.class)
+			.outputType(String.class)
+			.build(g -> g.edge(g.start, slow).edge(slow, g.end));
+		Agent<String, String> agent = GraphAgent.builder(graph).build();
+
+		AgentRun<String> run = agent.run("go");
+		Source<AgentEvent> events = run.events();
+		assertThat(events.receiveNext()).isTrue();
+		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+		run.close();
+
+		assertThatExceptionOfType(RunException.class).isThrownBy(events::receiveNext)
+			.withCauseInstanceOf(RunCancellationException.class);
+	}
+
+	@Test
 	void chatClientAgentPublishesOneEventPerFrame() throws Exception {
 		Agent<String, String> agent = ChatClientAgent
 			.of(ChatClient.create(new ScriptedChatModel().reply("Hello there")));
