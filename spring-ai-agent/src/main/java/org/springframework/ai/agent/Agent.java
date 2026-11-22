@@ -143,7 +143,8 @@ public interface Agent<I, O> {
 	 * <p>
 	 * The {@code propagation} determines the conversation of the subagent, attribute
 	 * overrides, and messages contributed to the parent on completion.
-	 * @param input the agent input
+	 * @param input the agent input, or {@code null} when resuming from state pending on
+	 * the parent context
 	 * @param parentContext the context of the outer agent or graph node
 	 * @param name the name of the nested context, appended to the
 	 * {@link ExecutionContext#getPath() path} of {@code parentContext}, which must be
@@ -154,7 +155,7 @@ public interface Agent<I, O> {
 	 * @see ExecutionContextPropagation
 	 * @see AgentLifecycleHook
 	 */
-	AgentRunResult<O> nestedResult(I input, ExecutionContext parentContext, String name,
+	AgentRunResult<O> nestedResult(@Nullable I input, ExecutionContext parentContext, String name,
 			ExecutionContextPropagation propagation);
 
 	/**
@@ -162,7 +163,7 @@ public interface Agent<I, O> {
 	 * {@link #nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)
 	 * nestedResult(input, parentContext, name, ExecutionContextPropagation.DELEGATED)}.
 	 */
-	default AgentRunResult<O> nestedResult(I input, ExecutionContext parentContext, String name) {
+	default AgentRunResult<O> nestedResult(@Nullable I input, ExecutionContext parentContext, String name) {
 		return nestedResult(input, parentContext, name, ExecutionContextPropagation.DELEGATED);
 	}
 

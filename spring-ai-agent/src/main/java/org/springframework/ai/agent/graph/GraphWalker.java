@@ -37,7 +37,8 @@ import org.springframework.util.Assert;
  * <p>
  * Node execution passes through {@link NodeInterceptor interceptors} and publishes
  * {@link NodeEvent events}. A pending {@link NodeResumeState} resumes after a completed
- * node; a parent resume state continues within a subgraph or subagent.
+ * node; a parent resume state continues within a subgraph or subagent, re-entering its
+ * node with {@link Node#resume(Object)}, without input.
  *
  * <p>
  * Instances are stateless and thread-safe. Each walk requires its own context.
@@ -78,8 +79,6 @@ public class GraphWalker<I, O> {
 	 * The iteration budget of a run when {@link #MAX_ITERATIONS} is not set.
 	 */
 	public static final int DEFAULT_MAX_ITERATIONS = 100;
-
-	private static final Object IRRELEVANT_VALUE = "<IRRELEVANT>";
 
 	private final Graph<I, O> graph;
 
@@ -134,7 +133,7 @@ public class GraphWalker<I, O> {
 				// the subgraph or subagent starts, it picks up the child resume state,
 				// now pending on the context, and teleports again, one nesting level
 				// deeper, until the innermost graph or agent resumes.
-				currentValue = IRRELEVANT_VALUE;
+				currentValue = null;
 			}
 			else {
 				JsonMapper jsonMapper = context.getJsonMapper();
@@ -150,11 +149,9 @@ public class GraphWalker<I, O> {
 		}
 
 		while (true) {
-			if (currentValue != IRRELEVANT_VALUE) {
-				// currentValue == IRRELEVANT_VALUE iff we restored state to a subgraph
-				// or subagent node: we don't need the input of the whole subgraph
-				// or subagent, since the teleport above ultimately jumps to the correct
-				// subnode (where the recorded output is used as the currentValue)
+			// Only a node re-entered to resume its nested work has no input.
+			boolean resuming = (currentValue == null);
+			if (currentValue != null) {
 				Edge<Object, ?> edge = this.graph.resolveOutgoingEdge(currentNode, currentValue);
 
 				currentNode = (Node<Object, Object>) edge.getDestination();
@@ -165,18 +162,19 @@ public class GraphWalker<I, O> {
 				break;
 			}
 
-			// A subgraph or subagent node re-entered to resume inside it was already
-			// counted before the checkpoint restored with the storage of the contexts
-			boolean counted = (currentValue == IRRELEVANT_VALUE);
 			String path = context.getPath();
 			context.getPipeline().publish(new NodeStartedEvent(path, currentNode.getName(), currentValue));
 			try {
 				currentValue = context.getPipeline().intercept(NodeInterceptor.class, (node, val, ctx) -> {
-					if (!counted) {
-						countIteration(ctx);
+					if (resuming) {
+						// Already counted before the checkpoint was saved
+						return node.resume(ctx);
 					}
+					Assert.state(val != null, "No node input");
+					countIteration(ctx);
 					return node.execute(val, ctx);
 				}).proceed(currentNode, currentValue, context);
+				Assert.state(currentValue != null, "The node returned no output");
 			}
 			catch (RuntimeException ex) {
 				context.getPipeline().publish(new NodeFailedEvent(path, currentNode.getName(), currentValue, ex));
@@ -186,6 +184,7 @@ public class GraphWalker<I, O> {
 
 		}
 
+		Assert.state(currentValue != null, "The graph returned no output");
 		return (O) currentValue;
 	}
 

@@ -19,6 +19,8 @@ package org.springframework.ai.graph;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
@@ -47,12 +49,15 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 
 	private final BiFunction<I, Object, O> action;
 
+	private final @Nullable Function<Object, O> resumeAction;
+
 	private Node(ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputType, String name,
-			Class<?> contextType, BiFunction<I, Object, O> action) {
+			Class<?> contextType, BiFunction<I, Object, O> action, @Nullable Function<Object, O> resumeAction) {
 		super(inputType, outputType);
 		this.name = name;
 		this.contextType = contextType;
 		this.action = action;
+		this.resumeAction = resumeAction;
 	}
 
 	static <S> Node<S, S> sentinelNode(String name) {
@@ -96,6 +101,18 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 	public O execute(I input, Object context) {
 		Assert.isInstanceOf(this.contextType, context, "Node '" + this.name + "':");
 		return this.action.apply(input, context);
+	}
+
+	/**
+	 * Resume the nested work of this node, without input.
+	 * @param context the context, an instance of {@link #getContextType()}
+	 * @throws IllegalStateException if no resume action is configured
+	 * @see Builder#resumeAction(Class, Function)
+	 */
+	public O resume(Object context) {
+		Assert.state(this.resumeAction != null, () -> "Node '" + this.name + "' has no resume action");
+		Assert.isInstanceOf(this.contextType, context, "Node '" + this.name + "':");
+		return this.resumeAction.apply(context);
 	}
 
 	/**
@@ -248,6 +265,8 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 
 		private final BiFunction<I, Object, O> action;
 
+		private @Nullable Function<Object, O> resumeAction;
+
 		private Builder(String name, ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputType,
 				Class<?> contextType, BiFunction<I, Object, O> action) {
 			this.name = name;
@@ -269,10 +288,24 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 		}
 
 		/**
+		 * Declare an action resuming the nested work of the node, such as a subgraph,
+		 * from state held by a context of the given type, without input.
+		 * @throws IllegalStateException if the given type and the one the action needs
+		 * are unrelated
+		 * @see Node#resume(Object)
+		 */
+		public <C> Builder<I, O> resumeAction(Class<C> contextType, Function<C, O> action) {
+			requireContext(contextType);
+			this.resumeAction = context -> action.apply(contextType.cast(context));
+			return this;
+		}
+
+		/**
 		 * Build the node.
 		 */
 		public Node<I, O> build() {
-			return new Node<>(this.inputType, this.outputType, this.name, this.contextType, this.action);
+			return new Node<>(this.inputType, this.outputType, this.name, this.contextType, this.action,
+					this.resumeAction);
 		}
 
 	}

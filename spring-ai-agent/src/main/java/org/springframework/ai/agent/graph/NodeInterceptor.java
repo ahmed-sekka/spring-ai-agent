@@ -16,6 +16,8 @@
 
 package org.springframework.ai.agent.graph;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.ai.agent.AgentInterceptor;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.graph.Node;
@@ -36,11 +38,12 @@ public interface NodeInterceptor extends AgentInterceptor<NodeInterceptor.Joinpo
 	 * Intercept the execution of a node.
 	 * @param jp the rest of the chain, ending with the execution of the node
 	 * @param node the node
-	 * @param input the node input
+	 * @param input the node input, or {@code null} when resuming inside the node without
+	 * its original input
 	 * @param context the context of the graph
 	 * @return the node output
 	 */
-	Object aroundNode(Joinpoint jp, Node<Object, Object> node, Object input, ExecutionContext context);
+	Object aroundNode(Joinpoint jp, Node<Object, Object> node, @Nullable Object input, ExecutionContext context);
 
 	@Override
 	default Joinpoint wrap(Joinpoint next) {
@@ -53,7 +56,7 @@ public interface NodeInterceptor extends AgentInterceptor<NodeInterceptor.Joinpo
 	@FunctionalInterface
 	interface Joinpoint {
 
-		Object proceed(Node<Object, Object> node, Object input, ExecutionContext context);
+		Object proceed(Node<Object, Object> node, @Nullable Object input, ExecutionContext context);
 
 	}
 

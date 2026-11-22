@@ -16,6 +16,8 @@
 
 package org.springframework.ai.agent.graph;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.ai.agent.AgentEvent;
 
 /**
@@ -35,9 +37,9 @@ public sealed interface NodeEvent extends AgentEvent {
 	 *
 	 * @param path the path of the context of the graph
 	 * @param node the node name
-	 * @param input the node input
+	 * @param input the node input, or {@code null} when resuming inside the node
 	 */
-	record NodeStartedEvent(String path, String node, Object input) implements NodeEvent {
+	record NodeStartedEvent(String path, String node, @Nullable Object input) implements NodeEvent {
 	}
 
 	/**
@@ -55,10 +57,10 @@ public sealed interface NodeEvent extends AgentEvent {
 	 *
 	 * @param path the path of the context of the graph
 	 * @param node the node name
-	 * @param input the node input
+	 * @param input the node input, or {@code null} when resuming inside the node
 	 * @param error the exception the execution of the node failed with
 	 */
-	record NodeFailedEvent(String path, String node, Object input, Exception error) implements NodeEvent {
+	record NodeFailedEvent(String path, String node, @Nullable Object input, Exception error) implements NodeEvent {
 	}
 
 }

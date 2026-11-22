@@ -112,7 +112,7 @@ public final class AgentLifecycle {
 	 * @param contextFactory creates and initializes the nested context with
 	 * {@link ExecutionContext#nested(ExecutionContext, ExecutionPipeline, String, ExecutionContextPropagation)}
 	 * or a variant, given the pipeline bound to the invocation
-	 * @param input the input of the agent, ignored when resuming
+	 * @param input the input of the agent, or {@code null} when resuming
 	 * @param body the execution of the agent, returning its output
 	 * @return the result of the agent, made of its output and of the conversation and
 	 * usage of its nested context
@@ -121,7 +121,7 @@ public final class AgentLifecycle {
 	 * subagent, with a parent and a conversation of its own
 	 */
 	public static <O> AgentRunResult<O> nested(ExecutionPipeline pipeline, ExecutionContextPropagation propagation,
-			Function<ExecutionPipeline, ExecutionContext> contextFactory, Object input,
+			Function<ExecutionPipeline, ExecutionContext> contextFactory, @Nullable Object input,
 			Function<ExecutionContext, O> body) {
 		return pipeline.withListeners(agentPipeline -> {
 			ExecutionContext context = contextFactory.apply(agentPipeline);

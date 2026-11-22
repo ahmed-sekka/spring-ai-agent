@@ -124,7 +124,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	@Override
-	public AgentRunResult<O> nestedResult(I input, ExecutionContext parentContext, String name,
+	public AgentRunResult<O> nestedResult(@Nullable I input, ExecutionContext parentContext, String name,
 			ExecutionContextPropagation propagation) {
 		return AgentLifecycle.nested(this.pipeline, propagation, agentPipeline -> {
 			ExecutionContext context = createNestedContext(parentContext, agentPipeline, name, propagation);
@@ -226,7 +226,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 		if (context.hasResumeState()) {
 			return resume(context);
 		}
-		// Guaranteed by doInvoke for a root context, always set for a nested one
+		// An input is required unless a pending state was resumed above
 		Assert.state(input != null, "No input");
 		return execute(input, context);
 	}

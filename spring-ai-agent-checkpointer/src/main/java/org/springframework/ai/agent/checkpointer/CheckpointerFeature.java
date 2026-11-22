@@ -19,6 +19,7 @@ package org.springframework.ai.agent.checkpointer;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 import org.springframework.ai.agent.AttributeKey;
@@ -108,7 +109,8 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 	}
 
 	@Override
-	public Object aroundNode(Joinpoint jp, Node<Object, Object> node, Object input, ExecutionContext context) {
+	public Object aroundNode(Joinpoint jp, Node<Object, Object> node, @Nullable Object input,
+			ExecutionContext context) {
 		Object output = jp.proceed(node, input, context);
 		if (startedRun(context)) {
 			persistSnapshotOfSuccessfulNodeExecution(node.getName(), output, context);

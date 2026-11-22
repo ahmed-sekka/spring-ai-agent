@@ -149,6 +149,7 @@ public final class AgentNodes {
 		return builder(name).inputType(agent.getInputType())
 			.outputType(agent.getOutputType())
 			.action((input, ctx) -> agent.nestedResult(input, ctx, name, propagation).output())
+			.resumeAction(ExecutionContext.class, ctx -> agent.nestedResult(null, ctx, name, propagation).output())
 			.build();
 	}
 
@@ -169,6 +170,7 @@ public final class AgentNodes {
 		return builder(name).inputType(graph.getInputType())
 			.outputType(graph.getOutputType())
 			.action((input, ctx) -> walker.walk(input, ctx.nested(name)))
+			.resumeAction(ExecutionContext.class, ctx -> walker.resume(ctx.nested(name)))
 			.requireContext(graph.getContextType())
 			.build();
 	}

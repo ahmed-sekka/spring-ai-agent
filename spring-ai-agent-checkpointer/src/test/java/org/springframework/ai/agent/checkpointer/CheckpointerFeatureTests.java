@@ -56,6 +56,7 @@ import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.GraphWalker;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeCompletedEvent;
+import org.springframework.ai.agent.graph.NodeEvent.NodeFailedEvent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeInterceptor;
 import org.springframework.ai.agent.graph.NodeListener;
@@ -559,8 +560,69 @@ class CheckpointerFeatureTests {
 		assertThat(agent.resumeResult(e.getRunId(), "yes").output()).isEqualTo("yes");
 		// The node running the subagent is entered again without input, to resume inside
 		// it after the node it completed
-		assertThat(events).containsExactly("AgentResumed@", "NodeStarted inner <IRRELEVANT>@", "AgentResumed@inner/",
+		assertThat(events).containsExactly("AgentResumed@", "NodeStarted inner null@", "AgentResumed@inner/",
 				"NodeStarted gate draft@inner/");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "subgraph", "subagent", "custom" })
+	void nestedNodeResumesWithoutInputThroughInterceptors(String kind) {
+		Node<Integer, String> prepare = AgentNodes.builder("prepare")
+			.inputType(Integer.class)
+			.outputType(String.class)
+			.action(i -> "draft".repeat(i))
+			.build();
+		Graph<Integer, String> inner = Graph.sequence(prepare)
+			.then(AgentNodes.interrupt("gate", String.class, String.class, s -> "Approve " + s + "?"))
+			.build();
+		Node<Integer, String> nested = switch (kind) {
+			case "subgraph" -> AgentNodes.subgraph("inner", inner);
+			case "subagent" -> AgentNodes.subAgent("inner", GraphAgent.builder(inner).build());
+			default -> {
+				GraphWalker<Integer, String> walker = new GraphWalker<>(inner);
+				yield AgentNodes.builder("inner")
+					.inputType(Integer.class)
+					.outputType(String.class)
+					.action((input, ctx) -> walker.walk(input, ctx.nested("inner")))
+					.resumeAction(ExecutionContext.class, ctx -> walker.resume(ctx.nested("inner")))
+					.build();
+			}
+		};
+		Node<String, Integer> length = AgentNodes.builder("length")
+			.inputType(String.class)
+			.outputType(Integer.class)
+			.action(String::length)
+			.build();
+		AtomicInteger resumed = new AtomicInteger();
+		List<NodeStartedEvent> events = new CopyOnWriteArrayList<>();
+		List<NodeFailedEvent> failures = new CopyOnWriteArrayList<>();
+		Agent<Integer, Integer> agent = GraphAgent.builder(Graph.sequence(nested).then(length).build())
+			.enable(new CheckpointerFeature())
+			.attribute(GraphWalker.MAX_ITERATIONS, ctx -> 4)
+			.interceptor((NodeInterceptor) (jp, node, input, context) -> {
+				if (input == null) {
+					assertThat(node.getName()).isEqualTo("inner");
+					resumed.incrementAndGet();
+				}
+				return jp.proceed(node, input, context);
+			})
+			.listener(AgentListener.of(NodeStartedEvent.class, events::add))
+			.listener(AgentListener.of(NodeFailedEvent.class, failures::add))
+			.build();
+
+		InteractionRequiredException interruption = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result(1))
+			.actual();
+		assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.resumeResult(interruption.getRunId(), null));
+		assertThat(agent.resumeResult(interruption.getRunId(), "<IRRELEVANT>").output()).isEqualTo(12);
+		assertThat(resumed).hasValue(2);
+		assertThat(events).filteredOn(event -> event.node().equals("inner"))
+			.extracting(NodeStartedEvent::input)
+			.containsExactly(1, null, null);
+		assertThat(failures).filteredOn(event -> event.node().equals("inner"))
+			.extracting(NodeFailedEvent::input)
+			.containsExactly(1, null);
 	}
 
 	@Test

@@ -54,6 +54,45 @@ class GraphTests {
 	}
 
 	@Test
+	void nodeResumesWithoutInputWithItsRequiredContext() {
+		Node<String, Integer> node = Node.builder("node")
+			.inputType(String.class)
+			.outputType(Integer.class)
+			.action(CharSequence.class, (input, context) -> input.length())
+			.resumeAction(StringBuilder.class, StringBuilder::length)
+			.build();
+
+		assertThat(node.getContextType()).isEqualTo(StringBuilder.class);
+		assertThat(node.execute("abc", new StringBuilder("hello"))).isEqualTo(3);
+		assertThat(node.resume(new StringBuilder("hello"))).isEqualTo(5);
+		assertThatIllegalArgumentException().isThrownBy(() -> node.resume("not a StringBuilder"))
+			.withMessageContaining("Node 'node'");
+	}
+
+	@Test
+	void nodeWithoutResumeActionCannotResume() {
+		Node<String, Integer> node = Node.builder("node")
+			.inputType(String.class)
+			.outputType(Integer.class)
+			.action(String::length)
+			.build();
+
+		assertThatIllegalStateException().isThrownBy(() -> node.resume(new Object()))
+			.withMessage("Node 'node' has no resume action");
+	}
+
+	@Test
+	void incompatibleResumeContextTypeIsRejected() {
+		assertThatIllegalStateException()
+			.isThrownBy(() -> Node.builder("node")
+				.inputType(String.class)
+				.outputType(Integer.class)
+				.action(String.class, (input, context) -> input.length())
+				.resumeAction(StringBuilder.class, StringBuilder::length))
+			.withMessageContaining("Node 'node': incompatible context types");
+	}
+
+	@Test
 	void nodeWithoutContext() {
 		Node<String, Integer> node = Node.builder("node")
 			.inputType(String.class)

@@ -62,6 +62,24 @@ class GraphWalkerTests {
 	}
 
 	@Test
+	void resumePlaceholderIsOrdinaryNodeOutput() {
+		Node<Integer, String> value = AgentNodes.builder("value")
+			.inputType(Integer.class)
+			.outputType(String.class)
+			.action(i -> "<IRRELEVANT>")
+			.build();
+		Node<String, Integer> length = AgentNodes.builder("length")
+			.inputType(String.class)
+			.outputType(Integer.class)
+			.action(String::length)
+			.build();
+		ExecutionContext context = rootContext();
+
+		assertThat(new GraphWalker<>(Graph.sequence(value).then(length).build()).walk(0, context)).isEqualTo(12);
+		assertThat(context.getStorage().get(GraphWalker.ITERATION_KEY)).isEqualTo(2);
+	}
+
+	@Test
 	void conditionalAndTransformingEdges() {
 		var node = AgentNodes.builder("uppercase")
 			.inputType(Person.class)

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.ai.agent.ExecutionPipeline.Builder;
@@ -661,7 +662,7 @@ class ExecutionPipelineTests {
 		}
 
 		@Override
-		public Object aroundNode(NodeInterceptor.Joinpoint jp, Node<Object, Object> node, Object input,
+		public Object aroundNode(NodeInterceptor.Joinpoint jp, Node<Object, Object> node, @Nullable Object input,
 				ExecutionContext ctx) {
 			this.interceptorThreads.add(Thread.currentThread());
 			return jp.proceed(node, input, ctx);
