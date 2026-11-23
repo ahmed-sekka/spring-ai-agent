@@ -33,8 +33,8 @@ import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeListener;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallStartedEvent;
 import org.springframework.ai.agent.model.ModelListener;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
@@ -77,7 +77,7 @@ class MultiAgentCompositionTests {
 			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
 		WeatherTools weatherTools = new WeatherTools();
-		Agent<String, String> researcher = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), researchModel)
+		Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), researchModel)
 			.tools(weatherTools)
 			.build();
 		ScriptedChatModel reviewModel = new ScriptedChatModel().reply("Approved: no umbrella needed");
@@ -131,7 +131,7 @@ class MultiAgentCompositionTests {
 			.reply("No umbrella needed, it's sunny in Paris");
 		WeatherTools weatherTools = new WeatherTools();
 		List<String> assistantEvents = new CopyOnWriteArrayList<>();
-		Agent<String, String> assistant = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> assistant = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			.enable(new EventRecorder(assistantEvents))
 			.build();

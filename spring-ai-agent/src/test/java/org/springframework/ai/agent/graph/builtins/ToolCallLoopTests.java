@@ -39,6 +39,7 @@ import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.core.ParameterizedTypeReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Sebastien Deleuze
  * @author Christian Tzolov
  */
-class AgentGraphsTests {
+class ToolCallLoopTests {
 
 	@Test
 	void toolCallLoop() {
@@ -57,7 +58,7 @@ class AgentGraphsTests {
 
 		List<String> events = new CopyOnWriteArrayList<>();
 		Feature recorder = new Recorder(events);
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			.instructions("You are a weather assistant")
 			.enable(recorder)
@@ -86,7 +87,7 @@ class AgentGraphsTests {
 			.description("Get the temperature of a city")
 			.inputType(City.class)
 			.build();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.toolCallbacks(temperatureTool)
 			.build();
 
@@ -107,7 +108,7 @@ class AgentGraphsTests {
 			throw new IllegalArgumentException("Unknown city: " + city.city());
 		}).description("Get the temperature of a city").inputType(City.class).build();
 		List<String> events = new CopyOnWriteArrayList<>();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.toolCallbacks(temperatureTool)
 			.enable(new Recorder(events))
 			.build();
@@ -122,7 +123,7 @@ class AgentGraphsTests {
 	void structuredToolCallLoopAsNode() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("{\"city\":\"Paris\",\"sunny\":true}");
-		Node<String, Forecast> forecast = AgentNodes.subgraph("forecast", AgentGraphs.toolCallLoop(Forecast.class));
+		Node<String, Forecast> forecast = AgentNodes.subgraph("forecast", ToolCallLoop.create(Forecast.class));
 		Node<Forecast, String> summary = Node.builder("summary")
 			.inputType(Forecast.class)
 			.outputType(String.class)
@@ -166,7 +167,99 @@ class AgentGraphsTests {
 		assertThat(chatModel.lastPrompt().getSystemMessage().getText()).isEqualTo("You are a greeter");
 	}
 
+	@Test
+	void toolCallLoopWithStringOutputTypeAnswersWithText() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Sunny in Paris");
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(String.class), chatModel)
+			.instructions("You are a weather assistant")
+			.build();
+
+		assertThat(agent.result("Weather in Paris?").output()).isEqualTo("Sunny in Paris");
+		assertThat(chatModel.lastPrompt().getSystemMessage().getText()).isEqualTo("You are a weather assistant");
+	}
+
+	@Test
+	void nodeNames() {
+		Graph<String, String> graph = ToolCallLoop.builder().build();
+
+		assertThat(graph.requireNode(ToolCallLoop.SEND_INPUT)).isNotNull();
+		assertThat(graph.requireNode(ToolCallLoop.EXECUTE_TOOL)).isNotNull();
+		assertThat(graph.requireNode(ToolCallLoop.SEND_TOOL_RESULT)).isNotNull();
+	}
+
+	@Test
+	void inputSentAsJson() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.reply("{\"city\":\"Paris\",\"sunny\":true}");
+		WeatherTools weatherTools = new WeatherTools();
+		Agent<Trip, Forecast> agent = ModelGraphAgent
+			.builder(ToolCallLoop.builder().inputType(Trip.class).outputType(Forecast.class).build(), chatModel)
+			.tools(weatherTools)
+			.instructions("Forecast the weather of the trip")
+			.build();
+
+		assertThat(agent.result(new Trip("Paris", 3)).output()).isEqualTo(new Forecast("Paris", true));
+		assertThat(weatherTools.invocations).hasValue(1);
+		assertThat(chatModel.getPrompts()).hasSize(2);
+		assertThat(chatModel.getPrompts().get(0).getUserMessage().getText())
+			.isEqualTo("{\"city\":\"Paris\",\"days\":3}");
+		String format = new BeanOutputConverter<>(Forecast.class).getFormat();
+		assertThat(chatModel.lastPrompt().getSystemMessage().getText())
+			.isEqualTo("Forecast the weather of the trip\n\n" + format);
+	}
+
+	@Test
+	void inputWithInputMapper() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.reply("{\"city\":\"Paris\",\"sunny\":true}");
+		Agent<Trip, Forecast> agent = ModelGraphAgent
+			.builder(ToolCallLoop.builder()
+				.inputType(Trip.class, trip -> "Weather in " + trip.city() + " for " + trip.days() + " days?")
+				.outputType(Forecast.class)
+				.build(), chatModel)
+			.tools(new WeatherTools())
+			.build();
+
+		assertThat(agent.result(new Trip("Paris", 3)).output()).isEqualTo(new Forecast("Paris", true));
+		assertThat(chatModel.getPrompts().get(0).getUserMessage().getText()).isEqualTo("Weather in Paris for 3 days?");
+	}
+
+	@Test
+	void genericTypes() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().reply("[{\"city\":\"Paris\",\"sunny\":true}]");
+		Graph<List<Trip>, List<Forecast>> graph = ToolCallLoop.builder()
+			.inputType(new ParameterizedTypeReference<List<Trip>>() {
+			})
+			.outputType(new ParameterizedTypeReference<List<Forecast>>() {
+			})
+			.build();
+		Agent<List<Trip>, List<Forecast>> agent = ModelGraphAgent.builder(graph, chatModel).build();
+
+		assertThat(agent.result(List.of(new Trip("Paris", 3))).output()).containsExactly(new Forecast("Paris", true));
+		assertThat(chatModel.lastPrompt().getUserMessage().getText()).isEqualTo("[{\"city\":\"Paris\",\"days\":3}]");
+	}
+
+	@Test
+	void inputAnsweringWithText() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.reply("Sunny in Paris");
+		Agent<Trip, String> agent = ModelGraphAgent
+			.builder(ToolCallLoop.builder().inputType(Trip.class).build(), chatModel)
+			.tools(new WeatherTools())
+			.instructions("You are a weather assistant")
+			.build();
+
+		assertThat(agent.result(new Trip("Paris", 3)).output()).isEqualTo("Sunny in Paris");
+		// No format instructions for a text answer
+		assertThat(chatModel.getPrompts()).hasSize(2)
+			.allSatisfy(
+					prompt -> assertThat(prompt.getSystemMessage().getText()).isEqualTo("You are a weather assistant"));
+	}
+
 	record Forecast(String city, boolean sunny) {
+	}
+
+	record Trip(String city, int days) {
 	}
 
 	record City(String city) {

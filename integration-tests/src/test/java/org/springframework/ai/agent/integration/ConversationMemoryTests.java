@@ -25,7 +25,7 @@ import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.session.SessionFeature;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
@@ -67,7 +67,7 @@ class ConversationMemoryTests {
 			.reply("You mentioned Paris, in October")
 			.reply("You did not mention any city");
 		// Compaction keeps the last turn once a session holds more than one
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.enable(new SessionFeature(this.sessions, new TurnCountTrigger(1),
 					WindowCompactionStrategy.builder().lastTurns(1).build()))
 			.build();

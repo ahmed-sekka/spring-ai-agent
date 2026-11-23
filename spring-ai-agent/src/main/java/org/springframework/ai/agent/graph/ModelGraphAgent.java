@@ -40,7 +40,7 @@ import org.springframework.ai.graph.Graph;
  *
  * <p>
  * The graph controls the model and tool calls, for example through
- * {@link org.springframework.ai.agent.graph.builtins.AgentGraphs#toolCallLoop()}. Use
+ * {@link org.springframework.ai.agent.graph.builtins.ToolCallLoop}. Use
  * {@link org.springframework.ai.agent.chatclient.ChatClientAgent} for an agent whose tool
  * loop is managed by a chat client.
  *

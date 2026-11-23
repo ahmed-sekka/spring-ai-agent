@@ -51,8 +51,8 @@ import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeCompletedEvent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeFailedEvent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelCallInterceptor;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallCompletedEvent;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallFailedEvent;
@@ -138,7 +138,7 @@ class AgentRunTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
 		WeatherTools weatherTools = new WeatherTools();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			.build();
 
@@ -255,7 +255,7 @@ class AgentRunTests {
 	void originalFailureIsThrown(String view) {
 		List<RunException> published = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().failure("model down"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().failure("model down"))
 			.listener(AgentListener.of(RunFailedEvent.class, event -> published.add(event.error())))
 			.build();
 
@@ -288,7 +288,7 @@ class AgentRunTests {
 	@Test
 	void resumeRunOfACompletedRunFails() throws Exception {
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.enable(new Feature() {
 
 				@Override
@@ -324,7 +324,7 @@ class AgentRunTests {
 	void lifecycleEventsArePublishedBeforeTheFailure() {
 		// A tool unknown to the agent fails the run, unlike a failure of the tool
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}");
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).build();
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel).build();
 
 		List<AgentEvent> events = new ArrayList<>();
 		assertThatExceptionOfType(RunException.class)
@@ -488,7 +488,7 @@ class AgentRunTests {
 	@Test
 	void streamedRunPublishesTheFramesOfAShortCircuitedResponse() throws Exception {
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.interceptor(recordedResponse())
 			.build();
 
@@ -542,7 +542,7 @@ class AgentRunTests {
 				return recorded.aroundModelCall(jp, prompt, context);
 			}
 		};
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), failingMidStream)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), failingMidStream)
 			.interceptor(fallback)
 			.build();
 
@@ -600,7 +600,7 @@ class AgentRunTests {
 		List<AgentEvent> observed = new CopyOnWriteArrayList<>();
 		List<AgentEvent> observedBySlow = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.listener(recording(observed::add))
 			.listener(recording(event -> {
 				sleep(5);
@@ -623,7 +623,7 @@ class AgentRunTests {
 	void failingListenerDoesNotFailTheRun() throws Exception {
 		List<AgentEvent> observed = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.listener(recording(event -> {
 				throw new IllegalStateException("broken listener");
 			}))
@@ -640,7 +640,7 @@ class AgentRunTests {
 	void listenersSeeInvokedRuns() {
 		List<AgentEvent> observed = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.listener(recording(observed::add))
 			.build();
 
@@ -659,7 +659,7 @@ class AgentRunTests {
 		Thread caller = Thread.currentThread();
 		List<Thread> listenerThreads = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.listener(recording(event -> listenerThreads.add(Thread.currentThread())))
 			.build();
 
@@ -673,7 +673,7 @@ class AgentRunTests {
 	void listenersSeeTheFailureOfTheRun(boolean streamed) {
 		List<AgentEvent> observed = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().failure("model down"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().failure("model down"))
 			.listener(recording(observed::add))
 			.build();
 
@@ -696,7 +696,7 @@ class AgentRunTests {
 		List<Thread> listenerThreads = new CopyOnWriteArrayList<>();
 		List<String> events = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.listener(new RunListener() {
 
 				@Override
@@ -732,11 +732,11 @@ class AgentRunTests {
 		});
 		Agent<String, String> agent = switch (outcome) {
 			case "completed" ->
-				ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny in Paris"))
+				ModelGraphAgent.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 					.listener(listener)
 					.build();
 			case "failed" ->
-				ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().failure("model down"))
+				ModelGraphAgent.builder(ToolCallLoop.create(), new ScriptedChatModel().failure("model down"))
 					.listener(listener)
 					.build();
 			default -> approvalAgent(listener);
@@ -763,7 +763,7 @@ class AgentRunTests {
 		CountDownLatch blocked = new CountDownLatch(1);
 		AtomicBoolean interrupted = new AtomicBoolean();
 		Agent<String, String> agent = ModelGraphAgent
-			.builder(AgentGraphs.toolCallLoop(), new ScriptedChatModel().reply("Sunny"))
+			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny"))
 			.listener(AgentListener.of(RunStartedEvent.class, event -> {
 				blocked.countDown();
 				try {
@@ -842,7 +842,7 @@ class AgentRunTests {
 	}
 
 	private static Agent<String, String> toolLoopAgent(ScriptedChatModel chatModel) {
-		return ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel).build();
+		return ModelGraphAgent.builder(ToolCallLoop.create(), chatModel).build();
 	}
 
 	/**

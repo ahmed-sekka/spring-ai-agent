@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.ai.agent.Agent
 import org.springframework.ai.agent.ScriptedChatModel
 import org.springframework.ai.agent.WeatherTools
-import org.springframework.ai.agent.graph.builtins.AgentGraphs
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop
 import org.springframework.ai.agent.graph.graphAgent
 import org.springframework.ai.agent.graph.modelGraphAgent
 import org.springframework.ai.chat.messages.UserMessage
@@ -54,7 +54,7 @@ class GraphDslKotlinTests {
 	}
 
 	/**
-	 * A tool call loop, the equivalent of `AgentGraphs.toolCallLoop()`, whose cycle
+	 * A tool call loop, the equivalent of `ToolCallLoop.create()`, whose cycle
 	 * executes the tool calls requested by the model until it answers without any.
 	 */
 	@Test
@@ -123,7 +123,7 @@ class GraphDslKotlinTests {
 		val researcher: Agent<String, String> = modelGraphAgent(chatModel) {
 			name("researcher")
 			tools(weatherTools)
-			start then subgraph("toolCallLoop", AgentGraphs.toolCallLoop()) then end
+			start then subgraph("toolCallLoop", ToolCallLoop.create()) then end
 		}
 		val orchestrator: Agent<String, String> = graphAgent {
 			val research = subAgent("research", researcher)

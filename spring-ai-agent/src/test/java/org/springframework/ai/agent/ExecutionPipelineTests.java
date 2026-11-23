@@ -35,8 +35,8 @@ import org.springframework.ai.agent.graph.NodeEvent.NodeFailedEvent;
 import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeInterceptor;
 import org.springframework.ai.agent.graph.NodeListener;
-import org.springframework.ai.agent.graph.builtins.AgentGraphs;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
+import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelCallInterceptor;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallCompletedEvent;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallFailedEvent;
@@ -75,7 +75,7 @@ class ExecutionPipelineTests {
 	@Test
 	void aroundModelCallShortCircuitsTheModel() {
 		ScriptedChatModel chatModel = new ScriptedChatModel();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.interceptor((ModelCallInterceptor) ExecutionPipelineTests::briefOrCached)
 			.build();
 
@@ -87,8 +87,7 @@ class ExecutionPipelineTests {
 	void aroundModelCallRewritesThePromptButNotTheConversation() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Paris is sunny");
 		List<Message> conversation = new ArrayList<>();
-		Agent<String, String> agent = ModelGraphAgent
-			.builder(observing(AgentGraphs.toolCallLoop(), conversation), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(observing(ToolCallLoop.create(), conversation), chatModel)
 			.interceptor((ModelCallInterceptor) ExecutionPipelineTests::briefOrCached)
 			.build();
 
@@ -125,7 +124,7 @@ class ExecutionPipelineTests {
 			.reply("Sunny in Lyon");
 		WeatherTools weatherTools = new WeatherTools();
 		List<String> completed = new CopyOnWriteArrayList<>();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			// Rewrite the arguments and decorate the result
 			.interceptor((ToolCallInterceptor) (jp, name, arguments,
@@ -170,7 +169,7 @@ class ExecutionPipelineTests {
 			.reply("Sunny in Paris");
 		WeatherTools weatherTools = new WeatherTools();
 		List<String> started = new CopyOnWriteArrayList<>();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(weatherTools)
 			// The model asks for a tool that was renamed
 			.interceptor((ToolCallInterceptor) (jp, name, arguments, ctx) -> jp
@@ -200,7 +199,7 @@ class ExecutionPipelineTests {
 	void unknownToolFailsTheToolCall() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getTime", "{\"city\":\"Paris\"}");
 		FailureRecorder recorder = new FailureRecorder();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(new WeatherTools())
 			.enable(recorder)
 			.build();
@@ -241,7 +240,7 @@ class ExecutionPipelineTests {
 	void failureEventsOfAModelCall() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().failure("simulated outage");
 		FailureRecorder recorder = new FailureRecorder();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.enable(recorder)
 			.build();
 
@@ -272,7 +271,7 @@ class ExecutionPipelineTests {
 		// A tool unknown to the agent fails the call, unlike a failure of the tool
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}");
 		FailureRecorder recorder = new FailureRecorder();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.enable(recorder)
 			.build();
 
@@ -318,7 +317,7 @@ class ExecutionPipelineTests {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
 		AllConcernsRecorder recorder = new AllConcernsRecorder();
-		Agent<String, String> agent = ModelGraphAgent.builder(AgentGraphs.toolCallLoop(), chatModel)
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
 			.tools(new WeatherTools())
 			.enable(recorder)
 			.build();
