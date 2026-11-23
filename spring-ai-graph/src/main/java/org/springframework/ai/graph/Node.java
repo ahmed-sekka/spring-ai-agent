@@ -16,8 +16,6 @@
 
 package org.springframework.ai.graph;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
@@ -27,8 +25,8 @@ import org.springframework.util.Assert;
 /**
  * Represents a node in a {@link Graph}, producing an output from an input and a context.
  * <p>
- * A node has a name which must be unique within its graph. It keeps the outgoing edges it
- * is wired with, so it is not meant to be shared between graphs.
+ * A node has a name which must be unique within its graph. It does not keep its edges,
+ * which belong to the graph, so it can be shared between graphs.
  * <p>
  * A node declares the {@link #getContextType() type of context} its action needs, chosen
  * when the node is {@link PartialBuilderWithOutputType#action(Class, BiFunction) built}.
@@ -48,8 +46,6 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 	private final Class<?> contextType;
 
 	private final BiFunction<I, Object, O> action;
-
-	private final List<Edge<O, ?>> outgoingEdges = new ArrayList<>(2);
 
 	private Node(ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputType, String name,
 			Class<?> contextType, BiFunction<I, Object, O> action) {
@@ -100,25 +96,6 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 	public O execute(I input, Object context) {
 		Assert.isInstanceOf(this.contextType, context, "Node '" + this.name + "':");
 		return this.action.apply(input, context);
-	}
-
-	/**
-	 * Return the first outgoing edge, in insertion order, whose condition accepts the
-	 * given output value of this node.
-	 * @throws IllegalStateException if no outgoing edge accepts the value
-	 */
-	public Edge<O, ?> resolveOutgoingEdge(O value) {
-		for (Edge<O, ?> edge : this.outgoingEdges) {
-			if (edge.getCondition().test(value)) {
-				return edge;
-			}
-		}
-		throw new IllegalStateException("Could not transition out of " + this.getName());
-	}
-
-	void addEdge(Edge<O, ?> edge) {
-		Assert.isTrue(edge.getSource() == this, "Edge must start from current node");
-		this.outgoingEdges.add(edge);
 	}
 
 	/**

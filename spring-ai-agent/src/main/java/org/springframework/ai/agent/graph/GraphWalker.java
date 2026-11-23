@@ -155,7 +155,7 @@ public class GraphWalker<I, O> {
 				// or subagent node: we don't need the input of the whole subgraph
 				// or subagent, since the teleport above ultimately jumps to the correct
 				// subnode (where the recorded output is used as the currentValue)
-				Edge<Object, ?> edge = currentNode.resolveOutgoingEdge(currentValue);
+				Edge<Object, ?> edge = this.graph.resolveOutgoingEdge(currentNode, currentValue);
 
 				currentNode = (Node<Object, Object>) edge.getDestination();
 				currentValue = edge.getTransformer().apply(currentValue);

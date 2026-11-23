@@ -99,7 +99,7 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
   // g.edge(g.start, umbrella) does not compile: the String input is not a Forecast
   ```
 
-- A linear graph is built with `Graph.sequence(firstNode).then(node)…build()`, and `transform(fn)` converts the value between two steps. A sequence starting with a conversion needs `Graph.sequence().inputType(..)`, and one ending with a conversion needs `outputType(..)`, since the result type of a function is not known at runtime. Nodes keep the edges of their graph, so a node appears once in a sequence and a builder builds once.
+- A linear graph is built with `Graph.sequence(firstNode).then(node)…build()`, and `transform(fn)` converts the value between two steps. A sequence starting with a conversion needs `Graph.sequence().inputType(..)`, and one ending with a conversion needs `outputType(..)`, since the result type of a function is not known at runtime. A node appears once in a sequence, since repeating it would make a cycle: use `Graph.builder()` for that.
 
   ```java
   Graph<String, Approval> graph = Graph.sequence().inputType(String.class)

@@ -268,6 +268,26 @@ class GraphTests {
 	}
 
 	@Test
+	void nodeCanBeSharedBetweenGraphs() {
+		Node<String, String> upper = Node.builder("upper")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action(s -> s.toUpperCase(Locale.ROOT))
+			.build();
+		Node<String, String> exclaim = Node.builder("exclaim")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action(s -> s + "!")
+			.build();
+
+		Graph<String, String> first = Graph.sequence(upper).build();
+		Graph<String, String> second = Graph.sequence(upper).then(exclaim).build();
+
+		assertThat(walk(first, "a")).isEqualTo("A");
+		assertThat(walk(second, "a")).isEqualTo("A!");
+	}
+
+	@Test
 	void requireNode() {
 		Node<String, String> node = identity("node");
 		Graph<String, String> graph = Graph.sequence(node).build();
@@ -289,7 +309,7 @@ class GraphTests {
 		Node node = graph.getStartNode();
 		Object value = input;
 		while (true) {
-			Edge edge = node.resolveOutgoingEdge(value);
+			Edge edge = graph.resolveOutgoingEdge(node, value);
 			node = edge.getDestination();
 			value = edge.getTransformer().apply(value);
 			if (node == graph.getEndNode()) {
