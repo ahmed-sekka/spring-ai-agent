@@ -30,6 +30,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import io.spring.streamsource.Source;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -80,6 +82,7 @@ import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.core.ParameterizedTypeReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -94,6 +97,8 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * @author Christian Tzolov
  */
 class AgentRunTests {
+
+	private static final Log logger = LogFactory.getLog(AgentRunTests.class);
 
 	@Test
 	void withoutStreamingPublishesOnlyCompleteFrames() throws Exception {
@@ -410,6 +415,33 @@ class AgentRunTests {
 
 		assertThatExceptionOfType(RunException.class).isThrownBy(events::receiveNext)
 			.withCauseInstanceOf(RunCancellationException.class);
+	}
+
+	@Test
+	void runCloseShouldMarkExecutionThreadAsInterrupted() throws InterruptedException {
+		ExecutionPipeline pipeline = ExecutionPipeline.builder().build();
+		CountDownLatch started = new CountDownLatch(1);
+		AtomicBoolean cancelled = new AtomicBoolean();
+		Agent<String, String> agent = new AbstractAgent<String, String>("name", "description",
+				ParameterizedTypeReference.forType(String.class), ParameterizedTypeReference.forType(String.class),
+				Map.of(), pipeline) {
+			@Override
+			protected String execute(String input, ExecutionContext context) {
+				started.countDown();
+				while (!Thread.currentThread().isInterrupted()) {
+					Thread.onSpinWait();
+				}
+				logger.info("Agent interrupted");
+				cancelled.set(true);
+				return "done";
+			}
+		};
+
+		var run = agent.run("input", RunIdentification.random());
+		// Close only once the agent is running, so that it is cancelled in flight
+		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+		assertTimeoutPreemptively(Duration.ofSeconds(5), run::close);
+		assertThat(cancelled).isTrue();
 	}
 
 	@Test
