@@ -225,7 +225,7 @@ A run ends with exactly one terminal event:
 
 - **Failure**: a `RuntimeException` is wrapped in a `RunException`, unless it is already one of this run, the `onRunFailure` hooks run, then the `RunFailedEvent` is published. An `InteractionRequiredException` thrown by a hook is a failure, not an interruption.
 - **Interruption**: an `InteractionRequiredException` thrown by the agent runs the `onRunInterruption` hooks, publishes the `RunInterruptedEvent` and is thrown as is, through each enclosing agent.
-- **Cancellation**: a run closed by the consumer of its stream publishes no `RunFailedEvent`, since nobody would receive it. An `Error` propagates without hooks nor events.
+- **Cancellation**: a cancelled run publishes no `RunFailedEvent`, since nobody would receive it. An `Error` propagates without hooks nor events.
 
 ### Listeners
 
@@ -235,7 +235,7 @@ Listeners observe a run, always asynchronously and with the event only. Particip
 - **`RunListener`, `AgentLifecycleListener`, `NodeListener`, `ModelListener`, `ConversationListener` and `ToolListener`** route the events of their concern to one no-op default method per event. A class can implement only one of them, so a feature observing several concerns installs one listener per concern.
 - **Dispatch**: each listener is notified on its own thread, in publication order. A slow listener eventually pauses the agent, through backpressure.
 - **Completion**: listeners are done with the run before `result(..)` returns or throws, and before the consumer of `run(..)` gets the terminal event, and with a subagent before its invocation returns.
-- **Failures and cancellation**: a listener that throws is logged and stays connected. Closing a run discards the queued events and interrupts the callbacks in progress.
+- **Failures and cancellation**: a listener that throws is logged and stays connected. Cancelling a run discards the queued events and interrupts the callbacks in progress.
 
 ### Interceptors
 
@@ -275,7 +275,7 @@ try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 - **Views**: an `AgentRun` has a single consumer, which picks `events()`, `messages()`, `output()` or `result()`. The first call claims the run, another one then throws.
 - **End of the stream**: after a `RunCompletedEvent` or a `RunInterruptedEvent`, which is not a failure. A failed run throws its failure after the `RunFailedEvent`. `output()`, `result()` and `messages()` throw the original exception instances, the `InteractionRequiredException` keeping its payload.
 - **Backpressure**: events go through a bounded queue, so a consumer that stops reading eventually pauses the agent.
-- **Cancellation**: closing the run interrupts the agent thread and the listener callbacks in progress, waits for the agent to stop, and discards the unread events, so the stream must not be consumed after closing. An agent handling results on other threads, like the callbacks of a client, hands them over to the agent thread, for example through a stream-source `Exchange`, so that their handling stops with it.
+- **Cancellation**: `AgentRun#cancel()` cancels the run explicitly, and `close()`, which releases it at the end of try-with-resources, does the same. Cancelling interrupts the agent thread and the listener callbacks in progress, waits for the agent to stop, and discards the unread events, so the stream must not be consumed afterwards. Cancellation is cooperative, see the [cancellation notes of stream-source](https://github.com/spring-projects-experimental/stream-source/blob/main/CANCELLATION.md). An agent handling results on other threads, like the callbacks of a client, hands them over to the agent thread, for example through a stream-source `Exchange`, so that their handling stops with it.
 - **Model streaming**: `ModelAccessor#stream(..)` returns a `Source` of `ChatModelFrame`s: the `Delta`s (`TextDelta`, `ReasoningDelta`), then the `Complete`s (`TextComplete`, `ReasoningComplete`, `ToolCallComplete`) of the aggregated response, then an `End`. Each content frame is published as a `ModelFrameEvent` as it is received, so a call retried by a `ModelCallInterceptor` publishes its frames again, and a response it changes is not reflected. Without streaming, the complete frames are published as well, so they are available in both modes. Deltas are a preview, not taken back if the call fails. `ChatModelFrame` and `ChatModelFrames`, in the `spring-ai-chat-model-frame` module, do not depend on the agents.
 - **`ChatClientAgent`** streams through `ChatClient#stream`: its `ModelEventsAdvisor` publishes the frames of each model round of the client's tool loop.
 

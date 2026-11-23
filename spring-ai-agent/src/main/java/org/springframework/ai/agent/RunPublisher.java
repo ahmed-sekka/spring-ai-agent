@@ -102,8 +102,7 @@ final class RunPublisher {
 	 * listeners are done with the whole run.
 	 * @param event the event
 	 * @throws CancellationException if the thread is interrupted, typically because the
-	 * consumer {@link AgentRun#close() closed} the run, the interrupt flag being set
-	 * again
+	 * run was {@link AgentRun#cancel() cancelled}, the interrupt flag being set again
 	 */
 	void publish(AgentEvent event) {
 		try {
@@ -112,8 +111,8 @@ final class RunPublisher {
 					this.listenersSink.send(event);
 				}
 				if (isLast(event)) {
-					// The consumer can close the run as soon as it receives the last
-					// event
+					// The run can be cancelled as soon as the consumer receives the
+					// last event
 					completeAndAwait();
 				}
 			}
@@ -152,7 +151,7 @@ final class RunPublisher {
 			}
 			else {
 				if (AgentRun.isCancellation(failure)) {
-					// The consumer closed the run, so nobody waits for the outcome
+					// The run was cancelled, so nobody waits for the outcome
 					Thread.currentThread().interrupt();
 				}
 				this.streamSink.completeExceptionally(failure);

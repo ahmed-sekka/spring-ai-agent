@@ -237,8 +237,7 @@ public final class ExecutionPipeline {
 	 * @param event the event, whose {@link AgentEvent#path() path} is typically the
 	 * {@link ExecutionContext#getPath() path} of the context publishing it
 	 * @throws CancellationException if the thread is interrupted, typically because the
-	 * consumer {@link AgentRun#close() closed} the run, the interrupt flag being set
-	 * again
+	 * run was {@link AgentRun#cancel() cancelled}, the interrupt flag being set again
 	 */
 	public void publish(AgentEvent event) {
 

@@ -155,7 +155,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * {@link ExecutionContext#getPipeline() pipeline}. Model calls should honor
 	 * {@link ExecutionContext#isStreaming()}.
 	 * <p>
-	 * Closing an {@link AgentRun} interrupts the thread executing the agent. Results
+	 * Cancelling an {@link AgentRun} interrupts the thread executing the agent. Results
 	 * delivered on other threads, like the callbacks of a client, should be handed over
 	 * to this thread, for example through a stream-source {@code Exchange}, so that their
 	 * handling stops with it.

@@ -52,6 +52,8 @@ import org.springframework.ai.chat.messages.Message;
  *     }
  * }
  * </pre>
+ * <p>
+ * Call {@link #cancel()} to cancel the run explicitly.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -134,7 +136,7 @@ public final class AgentRun<O> implements AutoCloseable {
 
 	/**
 	 * Whether the given exception, or the interrupt status of the current thread, tells
-	 * that the run was cancelled, typically because the consumer closed it.
+	 * that the run was {@link #cancel() cancelled} or {@link #close() closed}.
 	 * <p>
 	 * Only an {@link InterruptedException} or the {@link RunCancellationException} of the
 	 * publisher are cancellations: an {@link java.io.InterruptedIOException} like a
@@ -267,14 +269,23 @@ public final class AgentRun<O> implements AutoCloseable {
 	}
 
 	/**
-	 * Close the run, interrupting the agent if it is still running.
+	 * Cancel the run explicitly: interrupt the agent if it is still running, wait for it
+	 * to stop, and discard unread events, so the stream must not be consumed afterwards.
 	 * <p>
-	 * Wait for the producer to finish and discard unread events, so the stream must not
-	 * be consumed after closing.
+	 * Can be called from any thread, several times, and does not claim the run.
+	 * @see #close()
+	 */
+	public void cancel() {
+		this.events.close();
+	}
+
+	/**
+	 * Release the run at the end of try-with-resources, equivalent to {@link #cancel()},
+	 * which is the method to call for cancelling the run explicitly.
 	 */
 	@Override
 	public void close() {
-		this.events.close();
+		cancel();
 	}
 
 	private synchronized Source<AgentEvent> claim(String view) {

@@ -385,7 +385,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void receivingFromARunClosedWhileRunningThrowsItsCancellation() throws Exception {
+	void receivingFromARunCancelledWhileRunningThrowsItsCancellation() throws Exception {
 		CountDownLatch started = new CountDownLatch(1);
 		Node<String, String> slow = Node.builder("slow")
 			.inputType(String.class)
@@ -411,7 +411,7 @@ class AgentRunTests {
 		Source<AgentEvent> events = run.events();
 		assertThat(events.receiveNext()).isTrue();
 		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-		run.close();
+		run.cancel();
 
 		assertThatExceptionOfType(RunException.class).isThrownBy(events::receiveNext)
 			.withCauseInstanceOf(RunCancellationException.class);
