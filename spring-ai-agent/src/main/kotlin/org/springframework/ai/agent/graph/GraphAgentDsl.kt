@@ -171,6 +171,19 @@ abstract class AbstractGraphAgentDsl<I : Any, O : Any, C : ExecutionContext, B :
 	fun <T : Any, R : Any> subgraph(name: String, graph: Graph<T, R>): Node<T, R> = AgentNodes.subgraph(name, graph)
 
 	/**
+	 * Create a node interrupting the run with the payload created by [payload] from its
+	 * input, like a question for a human, and returning the value of type [R] the run is
+	 * resumed with. The node only needs an [ExecutionContext], so it suits any agent.
+	 * @param T the input type of the node
+	 * @param R the type of the value the run is resumed with, generic types such as
+	 * `List<String>` included
+	 * @see AgentNodes.interrupt
+	 */
+	inline fun <reified T : Any, reified R : Any> interrupt(name: String, noinline payload: (T) -> Any): Node<T, R> =
+		AgentNodes.interrupt(name, object : ParameterizedTypeReference<T>() {}, object : ParameterizedTypeReference<R>() {},
+				payload)
+
+	/**
 	 * Set the [name][org.springframework.ai.agent.Agent.getName] of the agent.
 	 * @see AbstractAgentBuilder.name
 	 */

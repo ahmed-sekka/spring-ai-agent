@@ -19,8 +19,10 @@ package org.springframework.ai.agent.graph
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalStateException
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.springframework.ai.agent.ExecutionContext
 import org.springframework.ai.agent.ExecutionContextPropagation
+import org.springframework.ai.agent.InteractionRequiredException
 import org.springframework.ai.agent.ModelExecutionContext
 import org.springframework.ai.agent.ScriptedChatModel
 import org.springframework.ai.agent.WeatherTools
@@ -170,6 +172,22 @@ class GraphAgentDslTests {
 		assertThat(delegated.contextType).isEqualTo(ExecutionContext::class.java)
 		assertThat(agent.result("hello").output()).isEqualTo("HELLO!")
 		assertThat(agent.result("").output()).isEqualTo("!")
+	}
+
+	@Test
+	fun `graphAgent with an interrupt`() {
+		lateinit var approve: org.springframework.ai.graph.Node<String, List<String>>
+		val agent = graphAgent<String, List<String>> {
+			approve = interrupt("approve") { draft: String -> "Approve $draft?" }
+			start then approve then end
+		}
+
+		assertThat(approve.inputType).isEqualTo(ParameterizedTypeReference.forType<String>(String::class.java))
+		assertThat(approve.outputType).isEqualTo(object : ParameterizedTypeReference<List<String>>() {})
+		assertThat(approve.contextType).isEqualTo(ExecutionContext::class.java)
+		val ex = assertThrows<InteractionRequiredException> { agent.result("draft").output() }
+		assertThat(ex.payload).isEqualTo("Approve draft?")
+		assertThat(ex.path).isEqualTo("approve")
 	}
 
 	@Test
