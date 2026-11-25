@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent;
+package org.springframework.ai.agent.test;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -46,6 +46,7 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @since 0.8.0
  */
 public class ScriptedChatModel implements ChatModel {
 
@@ -55,15 +56,31 @@ public class ScriptedChatModel implements ChatModel {
 
 	private @Nullable Usage usage;
 
+	/**
+	 * Reply to the corresponding call with an assistant message with the given text.
+	 * @param text the text of the reply
+	 * @return this model, for chaining
+	 */
 	public ScriptedChatModel reply(String text) {
 		return reply(new AssistantMessage(text));
 	}
 
+	/**
+	 * Reply to the corresponding call with the given assistant message.
+	 * @param reply the reply
+	 * @return this model, for chaining
+	 */
 	public ScriptedChatModel reply(AssistantMessage reply) {
 		this.replies.add(() -> reply);
 		return this;
 	}
 
+	/**
+	 * Reply to the corresponding call with a request to call the given tool.
+	 * @param toolName the name of the tool to call
+	 * @param arguments the JSON arguments of the tool call
+	 * @return this model, for chaining
+	 */
 	public ScriptedChatModel replyWithToolCall(String toolName, String arguments) {
 		ToolCall toolCall = new ToolCall("call-" + (this.replies.size() + 1), "function", toolName, arguments);
 		AssistantMessage reply = AssistantMessage.builder()
@@ -77,6 +94,9 @@ public class ScriptedChatModel implements ChatModel {
 
 	/**
 	 * Report the given usage with each response, with the last chunk when streaming.
+	 * @param promptTokens the number of prompt tokens
+	 * @param completionTokens the number of completion tokens
+	 * @return this model, for chaining
 	 */
 	public ScriptedChatModel usage(int promptTokens, int completionTokens) {
 		this.usage = new DefaultUsage(promptTokens, completionTokens);
@@ -85,6 +105,8 @@ public class ScriptedChatModel implements ChatModel {
 
 	/**
 	 * Fail the corresponding call, simulating a model outage or a crash.
+	 * @param message the message of the {@link IllegalStateException} thrown
+	 * @return this model, for chaining
 	 */
 	public ScriptedChatModel failure(String message) {
 		this.replies.add(() -> {
@@ -95,12 +117,16 @@ public class ScriptedChatModel implements ChatModel {
 
 	@Override
 	public ChatResponse call(Prompt prompt) {
+		return response(nextReply(prompt), true);
+	}
+
+	private AssistantMessage nextReply(Prompt prompt) {
 		this.prompts.add(prompt);
 		Supplier<AssistantMessage> reply = this.replies.poll();
 		if (reply == null) {
 			throw new IllegalStateException("No more scripted replies, received " + prompt);
 		}
-		return response(reply.get(), true);
+		return reply.get();
 	}
 
 	private ChatResponse response(AssistantMessage message, boolean withUsage) {
@@ -113,10 +139,7 @@ public class ScriptedChatModel implements ChatModel {
 
 	@Override
 	public Flux<ChatResponse> stream(Prompt prompt) {
-		return Flux.defer(() -> {
-			AssistantMessage reply = call(prompt).getResult().getOutput();
-			return Flux.fromIterable(chunks(reply));
-		});
+		return Flux.defer(() -> Flux.fromIterable(chunks(nextReply(prompt))));
 	}
 
 	private List<ChatResponse> chunks(AssistantMessage reply) {
@@ -148,10 +171,18 @@ public class ScriptedChatModel implements ChatModel {
 		return ToolCallingChatOptions.builder().build();
 	}
 
+	/**
+	 * Return the prompts received so far, in order.
+	 * @return the received prompts
+	 */
 	public List<Prompt> getPrompts() {
 		return this.prompts;
 	}
 
+	/**
+	 * Return the last prompt received.
+	 * @return the last received prompt
+	 */
 	public Prompt lastPrompt() {
 		return this.prompts.get(this.prompts.size() - 1);
 	}

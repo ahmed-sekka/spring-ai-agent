@@ -34,6 +34,7 @@ import org.springframework.ai.agent.graph.NodeResumeState;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.model.ModelCallInterceptor;
 import org.springframework.ai.agent.serialization.SerializableStorage;
+import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;

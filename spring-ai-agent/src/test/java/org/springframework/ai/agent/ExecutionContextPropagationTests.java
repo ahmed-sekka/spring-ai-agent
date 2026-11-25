@@ -33,6 +33,7 @@ import org.springframework.ai.agent.graph.NodeListener;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.serialization.SerializableStorage;
+import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;

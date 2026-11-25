@@ -32,6 +32,7 @@ import org.springframework.ai.agent.graph.NodeInterceptor;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent;
+import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.frame.ChatModelFrame.TextDelta;
 import org.springframework.ai.graph.Graph;

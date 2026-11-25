@@ -27,12 +27,12 @@ import org.springframework.ai.agent.AttributeKey;
 import org.springframework.ai.agent.ExecutionContextPropagation;
 import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
-import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.WeatherTools;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
+import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.graph.Graph;
 
 import static org.assertj.core.api.Assertions.assertThat;

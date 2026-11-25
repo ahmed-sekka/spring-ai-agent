@@ -61,6 +61,7 @@ import org.springframework.ai.agent.model.ModelEvent.ModelCallFailedEvent;
 import org.springframework.ai.agent.model.ModelEvent.ModelCallStartedEvent;
 import org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent;
 import org.springframework.ai.agent.model.ModelListener;
+import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallCompletedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallFailedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;

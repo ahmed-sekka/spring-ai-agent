@@ -19,11 +19,10 @@ package org.springframework.ai.agent.integration
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.ai.agent.Agent
-import org.springframework.ai.agent.ScriptedChatModel
-import org.springframework.ai.agent.WeatherTools
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop
 import org.springframework.ai.agent.graph.graphAgent
 import org.springframework.ai.agent.graph.modelGraphAgent
+import org.springframework.ai.agent.test.ScriptedChatModel
 import org.springframework.ai.chat.messages.UserMessage
 
 /**

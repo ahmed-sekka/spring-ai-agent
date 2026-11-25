@@ -24,13 +24,13 @@ import org.springframework.ai.agent.ExecutionContext
 import org.springframework.ai.agent.ExecutionContextPropagation
 import org.springframework.ai.agent.InteractionRequiredException
 import org.springframework.ai.agent.ModelExecutionContext
-import org.springframework.ai.agent.ScriptedChatModel
 import org.springframework.ai.agent.WeatherTools
 import org.springframework.ai.agent.attributeKey
 import org.springframework.ai.agent.graph.builtins.AgentNodes
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop
 import org.springframework.ai.agent.graph.builtins.toolCallLoop
 import org.springframework.ai.agent.model.SimpleModelAccessor
+import org.springframework.ai.agent.test.ScriptedChatModel
 import org.springframework.ai.chat.messages.SystemMessage
 import org.springframework.ai.chat.messages.UserMessage
 import org.springframework.ai.graph.graph

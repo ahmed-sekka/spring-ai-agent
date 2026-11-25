@@ -18,6 +18,7 @@
 		<module>spring-ai-graph</module>
 		<module>spring-ai-stream-source-adapter</module>
 		<module>spring-ai-chat-model-frame</module>
+		<module>spring-ai-agent-test</module>
 		<module>spring-ai-agent</module>
 		<module>spring-ai-agent-session</module>
 		<module>spring-ai-agent-checkpointer</module>

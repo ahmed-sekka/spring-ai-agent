@@ -22,11 +22,11 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.RunIdentification;
-import org.springframework.ai.agent.ScriptedChatModel;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.session.SessionFeature;
+import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.DefaultSessionService;

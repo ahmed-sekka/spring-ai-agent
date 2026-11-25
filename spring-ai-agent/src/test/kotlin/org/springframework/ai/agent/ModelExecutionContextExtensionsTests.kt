@@ -19,6 +19,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.Test
 import org.springframework.ai.agent.model.SimpleModelAccessor
+import org.springframework.ai.agent.test.ScriptedChatModel
 import org.springframework.ai.chat.messages.UserMessage
 
 /**
