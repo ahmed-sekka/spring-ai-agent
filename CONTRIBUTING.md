@@ -206,13 +206,6 @@ Use `@since` tags for newly-added public API types and methods e.g.
 
 #### Building from source
 
-The project depends on [stream-source](https://github.com/spring-projects-experimental/stream-source/), which is not published yet, so install it in your local Maven repository first.
-Its build uses a JDK 25 toolchain, while its jars target Java 17:
-
-```shell
-git clone https://github.com/spring-projects-experimental/stream-source.git && cd stream-source && ./gradlew publishToMavenLocal
-```
-
 The project can then be built from the root directory using the standard Maven command:
 ```shell
 ./mvnw clean install

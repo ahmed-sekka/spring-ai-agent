@@ -21,14 +21,7 @@ See [DESIGN.md](DESIGN.md) for an overview of the design.
 
 The project requires JDK 17.0.19 or later (see `.sdkmanrc`).
 
-It depends on [stream-source](https://github.com/spring-projects-experimental/stream-source/), which is not published yet, so install it in your local Maven repository first.
-Its build uses a JDK 25 toolchain, while its jars target Java 17:
-
-```shell
-git clone https://github.com/spring-projects-experimental/stream-source.git && cd stream-source && ./gradlew publishToMavenLocal
-```
-
-Then build the project with the Maven wrapper:
+Build the project with the Maven wrapper:
 
 ```shell
 ./mvnw clean install
