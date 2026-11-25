@@ -1172,7 +1172,7 @@ class CheckpointerFeatureTests {
 	}
 
 	@Test
-	void streamedRunResumesFromTheInterruptingNode() throws Exception {
+	void asynchronousRunResumesFromTheInterruptingNode() throws Exception {
 		List<AgentEvent> events = new CopyOnWriteArrayList<>();
 		Node<String, String> approve = AgentNodes.interrupt("approve", String.class, String.class,
 				s -> "Approve " + s + "?");

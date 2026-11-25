@@ -91,7 +91,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
- * Tests for {@link Agent#run(Object) streamed runs} and their {@link AgentRun} views.
+ * Tests for {@link Agent#run(Object) asynchronous runs} and their {@link AgentRun} views.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -102,11 +102,11 @@ class AgentRunTests {
 	private static final Log logger = LogFactory.getLog(AgentRunTests.class);
 
 	@Test
-	void withoutStreamingPublishesOnlyCompleteFrames() throws Exception {
+	void withoutModelStreamingPublishesOnlyCompleteFrames() throws Exception {
 		Agent<String, String> agent = toolLoopAgent(new ScriptedChatModel().reply("Sunny in Paris"));
 
 		try (AgentRun<String> run = agent.run("Weather in Paris?", newRunId(), false)) {
-			assertThat(run.isStreaming()).isFalse();
+			assertThat(run.isModelStreaming()).isFalse();
 			assertThat(drain(run.events())).filteredOn(ModelFrameEvent.class::isInstance)
 				.map(AgentRunTests::describe)
 				.containsExactly("TextComplete Sunny in Paris");
@@ -462,7 +462,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void chatClientAgentWithoutStreamingPublishesOnlyCompleteFrames() throws Exception {
+	void chatClientAgentWithoutModelStreamingPublishesOnlyCompleteFrames() throws Exception {
 		Agent<String, String> agent = ChatClientAgent
 			.of(ChatClient.create(new ScriptedChatModel().reply("Hello there")));
 
@@ -478,7 +478,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void streamedChatClientAgentNotifiesFeaturesOncePerModelRound() throws Exception {
+	void chatClientAgentWithModelStreamingNotifiesFeaturesOncePerModelRound() throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
 		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(new WeatherTools()).build();
@@ -519,7 +519,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void streamedRunPublishesTheFramesOfAShortCircuitedResponse() throws Exception {
+	void modelStreamingPublishesTheFramesOfAShortCircuitedResponse() throws Exception {
 		Agent<String, String> agent = ModelGraphAgent
 			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.interceptor(recordedResponse())
@@ -538,7 +538,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void streamedChatClientAgentPublishesTheFramesOfAShortCircuitedResponse() throws Exception {
+	void chatClientAgentWithModelStreamingPublishesTheFramesOfAShortCircuitedResponse() throws Exception {
 		Agent<String, String> agent = ChatClientAgent.builder(ChatClient.create(new ScriptedChatModel()))
 			.interceptor(recordedResponse())
 			.build();
@@ -555,7 +555,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void streamedRunPublishesTheFramesOfAFallbackResponse() throws Exception {
+	void modelStreamingPublishesTheFramesOfAFallbackResponse() throws Exception {
 		ScriptedChatModel failingMidStream = new ScriptedChatModel() {
 
 			@Override
@@ -593,7 +593,7 @@ class AgentRunTests {
 	}
 
 	@Test
-	void closeCancelsAStreamedChatClientAgentRunDuringATool() throws Exception {
+	void closeCancelsAChatClientAgentRunDuringATool() throws Exception {
 		CountDownLatch started = new CountDownLatch(1);
 		CountDownLatch interrupted = new CountDownLatch(1);
 		ToolCallback slowTool = FunctionToolCallback.builder("getWeather", (Map<String, String> arguments) -> {
@@ -701,9 +701,9 @@ class AgentRunTests {
 		assertThat(listenerThreads).isNotEmpty().doesNotContain(caller);
 	}
 
-	@ParameterizedTest(name = "streamed={0}")
+	@ParameterizedTest(name = "asynchronous={0}")
 	@ValueSource(booleans = { false, true })
-	void listenersSeeTheFailureOfTheRun(boolean streamed) {
+	void listenersSeeTheFailureOfTheRun(boolean asynchronous) {
 		List<AgentEvent> observed = new CopyOnWriteArrayList<>();
 		Agent<String, String> agent = ModelGraphAgent
 			.builder(ToolCallLoop.create(), new ScriptedChatModel().failure("model down"))
@@ -711,7 +711,7 @@ class AgentRunTests {
 			.build();
 
 		assertThatExceptionOfType(RunException.class).isThrownBy(() -> {
-			if (streamed) {
+			if (asynchronous) {
 				drain(agent.run("Weather in Paris?").events());
 			}
 			else {

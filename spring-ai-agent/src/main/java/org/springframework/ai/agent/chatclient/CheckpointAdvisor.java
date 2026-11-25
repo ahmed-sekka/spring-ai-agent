@@ -68,7 +68,7 @@ class CheckpointAdvisor implements CallAdvisor, StreamAdvisor {
 
 	/**
 	 * The assistant message requesting tool calls of the last model round, if any, set on
-	 * the {@code boundedElastic} threads of the later rounds when streaming.
+	 * the {@code boundedElastic} threads of the later rounds with model streaming.
 	 */
 	private final AtomicReference<@Nullable AssistantMessage> toolCallRequest = new AtomicReference<>();
 

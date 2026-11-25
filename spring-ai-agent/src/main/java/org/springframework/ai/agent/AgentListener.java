@@ -32,7 +32,7 @@ import org.springframework.util.Assert;
  * Each listener receives events in publication order, off the agent thread. Callbacks for
  * different events need not use the same thread. Delivery advances after all listeners
  * process an event, so a slow listener can delay the run. Listeners finish before a
- * blocking invocation returns or a streamed invocation delivers its terminal event.
+ * synchronous run returns or an asynchronous run delivers its terminal event.
  * Cancellation discards pending events and interrupts listeners.
  *
  * <p>

@@ -56,8 +56,8 @@ public interface ModelAccessor {
 	ChatResponse call(Prompt prompt, ExecutionContext context);
 
 	/**
-	 * Streaming variant of {@link #call(Prompt, ExecutionContext)}, used by streamed
-	 * {@link Agent#run(Object) agent runs} when model response streaming is enabled.
+	 * Streaming variant of {@link #call(Prompt, ExecutionContext)}, used with model
+	 * streaming, the default of {@link Agent#run(Object) asynchronous agent runs}.
 	 * Unsupported by default; callers can disable model streaming with
 	 * {@link Agent#run(Object, org.springframework.ai.agent.RunIdentification, boolean)}.
 	 * <p>

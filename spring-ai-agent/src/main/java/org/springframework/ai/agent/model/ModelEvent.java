@@ -32,10 +32,10 @@ import org.springframework.ai.chat.prompt.Prompt;
  * interceptors and the response they returned, or the exception they threw, even when an
  * interceptor does not proceed.
  * <p>
- * With streaming, the frames are published as the model streams them: deltas, then the
- * complete frames aggregated from them. They are a preview of the response of the model:
- * deltas are not taken back if the call then fails, and the response returned by the
- * interceptors may differ. Without streaming, or when the model did not respond
+ * With model streaming, the frames are published as the model streams them: deltas, then
+ * the complete frames aggregated from them. They are a preview of the response of the
+ * model: deltas are not taken back if the call then fails, and the response returned by
+ * the interceptors may differ. Without model streaming, or when the model did not respond
  * successfully, like when an interceptor returned a response without proceeding, the
  * frames are the complete frames of the response returned by the interceptors, see
  * {@link ChatModelFrames#from(ChatResponse)}.
@@ -56,9 +56,9 @@ public sealed interface ModelEvent extends AgentEvent {
 	}
 
 	/**
-	 * A content frame of the response of a model call: a delta, only when the run is
-	 * {@link org.springframework.ai.agent.AgentRun#isStreaming() streaming}, or a
-	 * complete frame.
+	 * A content frame of the response of a model call: a delta, only with
+	 * {@link org.springframework.ai.agent.AgentRun#isModelStreaming() model streaming},
+	 * or a complete frame.
 	 *
 	 * @param path the path of the context of the model call
 	 * @param frame the content frame

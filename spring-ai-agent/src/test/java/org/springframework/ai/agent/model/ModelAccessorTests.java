@@ -79,7 +79,7 @@ class ModelAccessorTests {
 	}
 
 	@Test
-	void accessorWithoutStreamingCanOnlyRunWithoutStreaming() throws Exception {
+	void accessorWithoutStreamingCanOnlyRunWithoutModelStreaming() throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Sunny in Paris");
 		ModelAccessor accessor = (prompt, context) -> chatModel.call(prompt);
 		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), accessor).build();

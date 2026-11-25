@@ -273,13 +273,13 @@ class ExecutionContextPropagationTests {
 	}
 
 	@Test
-	void streamingIsSharedByTheContextsOfTheRun() {
+	void modelStreamingIsSharedByTheContextsOfTheRun() {
 		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), TestContexts.EMPTY_PIPELINE, true);
 		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
 
-		assertThat(nested.isStreaming()).isTrue();
-		assertThat(nested.nested("part").isStreaming()).isTrue();
-		assertThat(TestContexts.root().isStreaming()).isFalse();
+		assertThat(nested.isModelStreaming()).isTrue();
+		assertThat(nested.nested("part").isModelStreaming()).isTrue();
+		assertThat(TestContexts.root().isModelStreaming()).isFalse();
 	}
 
 	@Test

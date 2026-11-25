@@ -57,33 +57,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
 /**
- * Streaming: {@link Agent#run(Object) running} an agent returns an {@link AgentRun},
- * which streams the {@link AgentEvent events} of the run while the agent executes, on a
- * thread of its own. The consumer reads the {@link AgentRun#events() events}, or only the
- * {@link AgentRun#messages() messages} of the conversation, and closes the run when done,
- * which cancels the agent if it is still running.
+ * Asynchronous runs: {@link Agent#run(Object) running} an agent returns an
+ * {@link AgentRun} while the agent executes on a thread of its own. The consumer reads
+ * the {@link AgentRun#events() event stream} of the run, or only the
+ * {@link AgentRun#messages() message stream} of the conversation, and closes the run when
+ * done, which cancels the agent if it is still running.
  * <ul>
- * <li><b>Frames.</b> The model is asked to stream its responses, published as
- * {@link ModelFrameEvent frames}, for a graph based agent and for each model round of the
- * tool loop of a {@link ChatClientAgent}.</li>
+ * <li><b>Frames.</b> With model streaming, the default of asynchronous runs, the model is
+ * asked to stream its responses, published as {@link ModelFrameEvent frames}, for a graph
+ * based agent and for each model round of the tool loop of a
+ * {@link ChatClientAgent}.</li>
  * <li><b>Messages.</b> The whole messages appended to the conversation, without the other
  * events.</li>
  * <li><b>Custom events</b> published by a node, like its progress, reach the listeners of
- * their type and the stream.</li>
- * <li><b>Multi-agent runs.</b> Subagents publish their events into the stream of the
- * outer agent, under their own path, which tells which agent is talking.</li>
+ * their type and the event stream.</li>
+ * <li><b>Multi-agent runs.</b> Subagents publish their events into the event stream of
+ * the outer agent, under their own path, which tells which agent is talking.</li>
  * </ul>
- * A streamed run requiring a human interaction ends with a {@link RunInterruptedEvent},
- * see {@link HumanInTheLoopTests}.
+ * An asynchronous run requiring a human interaction ends with a
+ * {@link RunInterruptedEvent}, see {@link HumanInTheLoopTests}.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
  */
-class StreamingTests {
+class AsynchronousRunTests {
 
 	@Test
-	void streamingPublishesOneEventPerFrame() throws Exception {
+	void modelStreamingPublishesOneEventPerFrame() throws Exception {
 		Agent<String, String> agent = ModelGraphAgent
 			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.build();
@@ -126,7 +127,7 @@ class StreamingTests {
 	}
 
 	@Test
-	void customEventsReachTheListenersAndTheStream() throws Exception {
+	void customEventsReachTheListenersAndTheEventStream() throws Exception {
 		// A node reporting its progress while it indexes the documents
 		Node<List<String>, Integer> index = AgentNodes.builder("index")
 			.inputType(new ParameterizedTypeReference<List<String>>() {
@@ -146,21 +147,21 @@ class StreamingTests {
 			.listener(AgentListener.of(ProgressEvent.class, event -> listened.add(event.percent() + "%")))
 			.build();
 
-		List<AgentEvent> streamed = new ArrayList<>();
+		List<AgentEvent> received = new ArrayList<>();
 		try (AgentRun<Integer> run = agent.run(List.of("guide.md", "faq.md"))) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
-				streamed.add(events.next());
+				received.add(events.next());
 			}
 		}
 
-		assertThat(streamed).filteredOn(ProgressEvent.class::isInstance)
+		assertThat(received).filteredOn(ProgressEvent.class::isInstance)
 			.containsExactly(new ProgressEvent("", 50), new ProgressEvent("", 100));
 		assertThat(listened).containsExactly("50%", "100%");
 	}
 
 	@Test
-	void streamOfAMultiAgentRun() throws Exception {
+	void eventStreamOfAMultiAgentRun() throws Exception {
 		Agent<String, String> researcher = ModelGraphAgent
 			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny in Paris"))
 			.build();

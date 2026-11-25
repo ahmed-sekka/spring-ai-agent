@@ -84,7 +84,7 @@ public class ExecutionContext {
 
 	private final Conversation conversation;
 
-	private final boolean streaming;
+	private final boolean modelStreaming;
 
 	private final AtomicReference<Usage> usage = new AtomicReference<>(new DefaultUsage(0, 0));
 
@@ -107,16 +107,16 @@ public class ExecutionContext {
 	 * @param runId the run identification
 	 * @param pipeline the pipeline of the run, typically bound to it, see
 	 * {@link ExecutionPipeline#withListeners(java.util.function.Function)}
-	 * @param streaming whether the model is asked to stream its responses
+	 * @param modelStreaming whether the model is asked to stream its responses
 	 * @throws IllegalArgumentException if the pipeline has listeners and is not bound to
 	 * the run
 	 */
-	protected ExecutionContext(RunIdentification runId, ExecutionPipeline pipeline, boolean streaming) {
+	protected ExecutionContext(RunIdentification runId, ExecutionPipeline pipeline, boolean modelStreaming) {
 		pipeline.assertPublishable();
 		this.runId = runId;
 		this.pipeline = pipeline;
 		this.conversation = new Conversation(this, List.of());
-		this.streaming = streaming;
+		this.modelStreaming = modelStreaming;
 		this.parent = null;
 		this.root = this;
 		this.path = "";
@@ -162,7 +162,7 @@ public class ExecutionContext {
 		this.pipeline = pipeline;
 		this.path = parent.path + name + "/";
 		this.conversation = (initialMessages != null ? new Conversation(this, initialMessages) : parent.conversation);
-		this.streaming = parent.streaming;
+		this.modelStreaming = parent.modelStreaming;
 		this.parent = parent;
 		this.root = parent.root;
 		this.resumeState = parent.resumeState;
@@ -184,13 +184,13 @@ public class ExecutionContext {
 	 * @param runId the run identification
 	 * @param pipeline the pipeline of the run, typically bound to it, see
 	 * {@link ExecutionPipeline#withListeners(java.util.function.Function)}
-	 * @param streaming whether the model is asked to stream its responses, typically when
-	 * the run is {@link AgentRun#isStreaming() streamed} with model streaming
+	 * @param modelStreaming whether the model is asked to stream its responses, see
+	 * {@link AgentRun#isModelStreaming()}
 	 * @throws IllegalArgumentException if the pipeline has listeners and is not bound to
 	 * the run
 	 */
-	public static ExecutionContext root(RunIdentification runId, ExecutionPipeline pipeline, boolean streaming) {
-		return new ExecutionContext(runId, pipeline, streaming);
+	public static ExecutionContext root(RunIdentification runId, ExecutionPipeline pipeline, boolean modelStreaming) {
+		return new ExecutionContext(runId, pipeline, modelStreaming);
 	}
 
 	/**
@@ -246,10 +246,10 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Return whether model response streaming is requested for this run.
+	 * Return whether model streaming is requested for this run.
 	 */
-	public boolean isStreaming() {
-		return this.streaming;
+	public boolean isModelStreaming() {
+		return this.modelStreaming;
 	}
 
 	public Conversation getConversation() {

@@ -71,9 +71,9 @@ public final class ModelExecutionContext extends ExecutionContext {
 
 	private final @Nullable String instructions;
 
-	private ModelExecutionContext(RunIdentification runId, ExecutionPipeline pipeline, boolean streaming,
+	private ModelExecutionContext(RunIdentification runId, ExecutionPipeline pipeline, boolean modelStreaming,
 			ModelAccessor modelAccessor, ToolsContext toolsContext, @Nullable String instructions) {
-		super(runId, pipeline, streaming);
+		super(runId, pipeline, modelStreaming);
 		this.modelAccessor = modelAccessor;
 		this.toolsContext = toolsContext;
 		this.instructions = instructions;
@@ -123,9 +123,10 @@ public final class ModelExecutionContext extends ExecutionContext {
 	 * stream its responses.
 	 * @see ExecutionContext#root(RunIdentification, ExecutionPipeline, boolean)
 	 */
-	public static ModelExecutionContext root(RunIdentification runId, ExecutionPipeline pipeline, boolean streaming,
-			ModelAccessor modelAccessor, ToolsContext toolsContext, @Nullable String instructions) {
-		return new ModelExecutionContext(runId, pipeline, streaming, modelAccessor, toolsContext, instructions);
+	public static ModelExecutionContext root(RunIdentification runId, ExecutionPipeline pipeline,
+			boolean modelStreaming, ModelAccessor modelAccessor, ToolsContext toolsContext,
+			@Nullable String instructions) {
+		return new ModelExecutionContext(runId, pipeline, modelStreaming, modelAccessor, toolsContext, instructions);
 	}
 
 	/**
@@ -221,8 +222,8 @@ public final class ModelExecutionContext extends ExecutionContext {
 	/**
 	 * Call the model with a snapshot of the conversation, followed by {@code message} if
 	 * any, outside of the conversation lock, then append {@code message} and the reply to
-	 * the conversation as a single update. When streaming, the model call streams the
-	 * response and publishes its frames, while the advisors of the call see the
+	 * the conversation as a single update. With model streaming, the model call streams
+	 * the response and publishes its frames, while the advisors of the call see the
 	 * aggregated response.
 	 * @param withTools whether the tools of the agent are sent
 	 * @param format format instructions appended to the instructions sent, if any
@@ -246,7 +247,7 @@ public final class ModelExecutionContext extends ExecutionContext {
 		AtomicBoolean modelResponded = new AtomicBoolean();
 		try {
 			response = getPipeline().intercept(ModelCallInterceptor.class, (p, ctx) -> {
-				ChatResponse modelResponse = (ctx.isStreaming()
+				ChatResponse modelResponse = (ctx.isModelStreaming()
 						? ChatModelFrames.consume(this.modelAccessor.stream(p, ctx),
 								frame -> ctx.getPipeline().publish(new ModelFrameEvent(ctx.getPath(), frame)))
 						: this.modelAccessor.call(p, ctx));
@@ -260,7 +261,7 @@ public final class ModelExecutionContext extends ExecutionContext {
 			throw ex;
 		}
 		addToUsage(response.getMetadata().getUsage());
-		if (!isStreaming() || !modelResponded.get()) {
+		if (!isModelStreaming() || !modelResponded.get()) {
 			// Not streamed, or an interceptor provided the response without proceeding,
 			// or after a failed model call
 			for (ChatModelFrame frame : ChatModelFrames.from(response)) {

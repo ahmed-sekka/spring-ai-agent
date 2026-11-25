@@ -196,8 +196,8 @@ public final class ExecutionPipeline {
 	 * This pipeline for a run, bound to a new {@link RunPublisher publisher} of its
 	 * events, to the listeners of this pipeline and to the stream of the run, if any,
 	 * until {@link #endRun(Throwable) ended}.
-	 * @param streamSink the sink of the stream of the run, or {@code null} if not
-	 * streamed
+	 * @param streamSink the sink of the event stream of an asynchronous run, or
+	 * {@code null} for a synchronous run
 	 */
 	ExecutionPipeline forRun(@Nullable Sink<AgentEvent> streamSink) {
 		RunPublisher publisher = RunPublisher.start(this.listeners, streamSink);

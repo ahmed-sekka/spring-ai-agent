@@ -26,9 +26,12 @@ import org.springframework.core.retry.RetryTemplate;
  * {@code O}.
  *
  * <p>
- * Use {@link #result(Object)} for a blocking invocation or {@link #run(Object)} for an
- * event stream. Overloads accepting a {@link RunIdentification} support continuing a
- * session or resuming a run.
+ * Use {@link #result(Object)} for a synchronous run, on the caller's thread, or
+ * {@link #run(Object)} for an asynchronous run, on a thread of its own, consumed through
+ * its {@link AgentRun event stream, message stream, output or result}. Independently, the
+ * model is asked to stream its responses or not, see
+ * {@link #run(Object, RunIdentification, boolean) model streaming}. Overloads accepting a
+ * {@link RunIdentification} support continuing a session or resuming a run.
  *
  * <p>
  * Agents compose through {@link #nestedResult(Object, ExecutionContext, String)
@@ -78,10 +81,10 @@ public interface Agent<I, O> {
 	}
 
 	/**
-	 * Invoke the agent on the caller's thread and return its result.
+	 * Run the agent synchronously, on the caller's thread, and return its result.
 	 * <p>
-	 * Model responses are requested without streaming. Events are delivered to registered
-	 * listeners.
+	 * Model responses are requested without model streaming. Events are delivered to
+	 * registered listeners.
 	 * <p>
 	 * Reuse the identification when retrying, for example with a {@link RetryTemplate}.
 	 * With checkpointing enabled, a failed run resumes from its last checkpoint.
@@ -96,43 +99,47 @@ public interface Agent<I, O> {
 	AgentRunResult<O> result(I input, RunIdentification runId);
 
 	/**
-	 * Variant of {@link #run(Object, RunIdentification, boolean)} in a new session,
-	 * asking the model to stream its responses.
+	 * Variant of {@link #run(Object, RunIdentification, boolean)} in a new session, with
+	 * model streaming.
 	 */
 	default AgentRun<O> run(I input) {
 		return run(input, RunIdentification.random());
 	}
 
 	/**
-	 * Variant of {@link #run(Object, RunIdentification, boolean)} asking the model to
-	 * stream its responses.
+	 * Variant of {@link #run(Object, RunIdentification, boolean)} with model streaming.
 	 */
 	default AgentRun<O> run(I input, RunIdentification runId) {
 		return run(input, runId, true);
 	}
 
 	/**
-	 * Start the agent on a producer thread and return a handle to its event stream.
+	 * Run the agent asynchronously, on a producer thread, and return a handle to consume
+	 * its event stream, message stream, output or result.
+	 * <p>
+	 * This method returns immediately, while consuming the returned {@link AgentRun}
+	 * blocks the consumer thread, so prefer a virtual thread.
 	 * <p>
 	 * Reuse the identification when retrying, for example with a {@link RetryTemplate}.
 	 * With checkpointing enabled, a failed run resumes from its last checkpoint.
 	 * @param input the agent input
 	 * @param runId the run identification
-	 * @param streaming whether the model is asked to stream its responses, published as
-	 * delta {@link org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent frames}
-	 * before the complete ones: otherwise, only the complete frames are published
+	 * @param modelStreaming whether the model is asked to stream its responses, published
+	 * as delta {@link org.springframework.ai.agent.model.ModelEvent.ModelFrameEvent
+	 * frames} before the complete ones: otherwise, only the complete frames are published
 	 * @return the started run
 	 * @see AgentRun
 	 */
-	AgentRun<O> run(I input, RunIdentification runId, boolean streaming);
+	AgentRun<O> run(I input, RunIdentification runId, boolean modelStreaming);
 
 	/**
 	 * Invoke the agent as a subagent, on a context nested in the given parent context, on
 	 * the caller's thread.
 	 * <p>
-	 * The invocation shares the parent's run identification and event stream. Parent
-	 * features and this agent's features apply, except this agent's {@link RunHook run
-	 * hooks}. Its listeners finish before this method returns.
+	 * The invocation shares the parent's run identification, listeners and, for an
+	 * asynchronous run, event stream. Parent features and this agent's features apply,
+	 * except this agent's {@link RunHook run hooks}. Its listeners finish before this
+	 * method returns.
 	 * <p>
 	 * The {@code propagation} determines the conversation of the subagent, attribute
 	 * overrides, and messages contributed to the parent on completion.
@@ -160,14 +167,15 @@ public interface Agent<I, O> {
 	}
 
 	/**
-	 * Resume an interrupted run on the caller's thread and return its result.
+	 * Resume an interrupted run synchronously, on the caller's thread, and return its
+	 * result.
 	 * <p>
 	 * Requires a feature making runs {@link ExecutionPipeline.Builder#resumable()
 	 * resumable}, such as {@code CheckpointerFeature}. Execution resumes from the
 	 * interrupted step without supplying the original input.
 	 * <p>
 	 * Like {@link #result(Object, RunIdentification)}, model responses are requested
-	 * without streaming, whether the interrupted run was streamed or not.
+	 * without model streaming, whatever the interrupted run used.
 	 * @param runId the identification of the interrupted run
 	 * @param value the value expected to resume, as described by the
 	 * {@link InteractionRequiredException#getPayload() payload} of the interruption
@@ -183,31 +191,31 @@ public interface Agent<I, O> {
 	<R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);
 
 	/**
-	 * Variant of {@link #resumeRun(RunIdentification, Object, boolean)} asking the model
-	 * to stream its responses.
+	 * Variant of {@link #resumeRun(RunIdentification, Object, boolean)} with model
+	 * streaming.
 	 */
 	default <R> AgentRun<O> resumeRun(RunIdentification runId, R value) {
 		return resumeRun(runId, value, true);
 	}
 
 	/**
-	 * Resume an interrupted run on a producer thread and return a handle to its event
-	 * stream.
+	 * Resume an interrupted run asynchronously, on a producer thread, and return a handle
+	 * to consume its event stream, message stream, output or result.
 	 * <p>
-	 * Like {@link #resumeResult(RunIdentification, Object)}, but streamed like
+	 * Like {@link #resumeResult(RunIdentification, Object)}, but asynchronous like
 	 * {@link #run(Object, RunIdentification, boolean)}, whether the interrupted run was
-	 * streamed or not. The {@link AgentRun} of the interrupted run is not required, so a
-	 * run can be resumed after a restart or from another request, given the
+	 * synchronous or not. The {@link AgentRun} of the interrupted run is not required, so
+	 * a run can be resumed after a restart or from another request, given the
 	 * {@link RunEvent.RunInterruptedEvent#runId() identification} of the interrupted run.
 	 * @param runId the identification of the interrupted run
 	 * @param value the value expected to resume, as described by the
 	 * {@link InteractionRequiredException#getPayload() payload} of the interruption
-	 * @param streaming whether the model is asked to stream its responses
+	 * @param modelStreaming whether the model is asked to stream its responses
 	 * @return the new run
 	 * @throws IllegalStateException if the agent has no feature making runs
 	 * {@link ExecutionPipeline.Builder#resumable() resumable}
 	 * @see #resumeResult(RunIdentification, Object)
 	 */
-	<R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean streaming);
+	<R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean modelStreaming);
 
 }

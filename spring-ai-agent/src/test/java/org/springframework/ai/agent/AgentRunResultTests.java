@@ -49,9 +49,9 @@ import static org.assertj.core.api.Assertions.tuple;
  */
 class AgentRunResultTests {
 
-	@ParameterizedTest(name = "streamed: {0}")
+	@ParameterizedTest(name = "asynchronous: {0}")
 	@ValueSource(booleans = { false, true })
-	void resultOfAGraphAgent(boolean streamed) throws Exception {
+	void resultOfAGraphAgent(boolean asynchronous) throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().usage(10, 5)
 			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
@@ -60,7 +60,7 @@ class AgentRunResultTests {
 			.build();
 		RunIdentification runId = RunIdentification.random();
 
-		AgentRunResult<String> result = result(agent, "Weather in Paris?", runId, streamed);
+		AgentRunResult<String> result = result(agent, "Weather in Paris?", runId, asynchronous);
 
 		assertThat(result.runId()).isEqualTo(runId);
 		assertThat(result.output()).isEqualTo("Sunny in Paris");
@@ -69,16 +69,16 @@ class AgentRunResultTests {
 		assertUsage(result.usage(), 20, 10);
 	}
 
-	@ParameterizedTest(name = "streamed: {0}")
+	@ParameterizedTest(name = "asynchronous: {0}")
 	@ValueSource(booleans = { false, true })
-	void resultOfAChatClientAgentCountsEachModelRound(boolean streamed) throws Exception {
+	void resultOfAChatClientAgentCountsEachModelRound(boolean asynchronous) throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().usage(10, 5)
 			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
 		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(new WeatherTools()).build();
 		Agent<String, String> agent = ChatClientAgent.of(chatClient);
 
-		AgentRunResult<String> result = result(agent, "Weather in Paris?", RunIdentification.random(), streamed);
+		AgentRunResult<String> result = result(agent, "Weather in Paris?", RunIdentification.random(), asynchronous);
 
 		assertThat(result.output()).isEqualTo("Sunny in Paris");
 		assertThat(result.messages()).map(Message::getMessageType)
@@ -87,7 +87,7 @@ class AgentRunResultTests {
 	}
 
 	@Test
-	void streamedRunCompletesWithItsResult() throws Exception {
+	void asynchronousRunCompletesWithItsResult() throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().usage(10, 5).reply("Sunny in Paris");
 		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel).build();
 		List<AgentEvent> events = new ArrayList<>();
@@ -173,8 +173,8 @@ class AgentRunResultTests {
 	}
 
 	private static AgentRunResult<String> result(Agent<String, String> agent, String input, RunIdentification runId,
-			boolean streamed) throws Exception {
-		if (!streamed) {
+			boolean asynchronous) throws Exception {
+		if (!asynchronous) {
 			return agent.result(input, runId);
 		}
 		try (AgentRun<String> run = agent.run(input, runId)) {

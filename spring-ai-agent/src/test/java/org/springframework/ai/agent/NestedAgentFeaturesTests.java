@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
- * Streaming and listeners of agents nested in a workflow.
+ * Model streaming and listeners of agents nested in a workflow.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -53,7 +53,7 @@ class NestedAgentFeaturesTests {
 
 	@ParameterizedTest
 	@CsvSource({ "chat, true", "chat, false", "model, true", "model, false", "fragment, true", "fragment, false" })
-	void nestedModelInheritsStreaming(String kind, boolean streaming) throws Exception {
+	void nestedModelInheritsModelStreaming(String kind, boolean modelStreaming) throws Exception {
 		ScriptedChatModel model = new ScriptedChatModel().reply("Hello there");
 		Agent<String, String> outer;
 		if (kind.equals("fragment")) {
@@ -65,7 +65,7 @@ class NestedAgentFeaturesTests {
 			outer = GraphAgent.builder(graph(AgentNodes.subAgent("inner", inner))).build();
 		}
 		List<String> deltas = new ArrayList<>();
-		try (AgentRun<String> run = outer.run("Hi", RunIdentification.random(), streaming)) {
+		try (AgentRun<String> run = outer.run("Hi", RunIdentification.random(), modelStreaming)) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				if (events.next() instanceof ModelFrameEvent event && event.frame() instanceof TextDelta delta) {
@@ -73,14 +73,14 @@ class NestedAgentFeaturesTests {
 				}
 			}
 		}
-		assertThat(deltas).containsExactlyElementsOf(streaming ? List.of("Hello", " there") : List.of());
+		assertThat(deltas).containsExactlyElementsOf(modelStreaming ? List.of("Hello", " there") : List.of());
 	}
 
 	@ParameterizedTest
 	@CsvSource({ "chat, false, false", "chat, true, false", "model, false, false", "model, true, false",
 			"graph, false, false", "graph, true, false", "chat, false, true", "chat, true, true", "model, false, true",
 			"model, true, true", "graph, false, true", "graph, true, true" })
-	void nestedListenersFinishBeforeReturning(String kind, boolean streamed, boolean failure) throws Exception {
+	void nestedListenersFinishBeforeReturning(String kind, boolean asynchronous, boolean failure) throws Exception {
 		List<AgentEvent> observed = new CopyOnWriteArrayList<>();
 		List<AgentEvent> parentObserved = new CopyOnWriteArrayList<>();
 		List<AgentEvent> observedOnReturn = new CopyOnWriteArrayList<>();
@@ -109,12 +109,12 @@ class NestedAgentFeaturesTests {
 			})
 			.build();
 		if (failure) {
-			assertThatExceptionOfType(RunException.class).isThrownBy(() -> invoke(outer, streamed))
+			assertThatExceptionOfType(RunException.class).isThrownBy(() -> invoke(outer, asynchronous))
 				.havingCause()
 				.withMessage("nested failure");
 		}
 		else {
-			assertThat(invoke(outer, streamed)).isEqualTo("Hi");
+			assertThat(invoke(outer, asynchronous)).isEqualTo("Hi");
 		}
 		assertThat(observed).isNotEmpty().containsExactlyElementsOf(observedOnReturn);
 		assertThat(observed).allSatisfy(event -> assertThat(event.path()).startsWith("inner/"));
@@ -154,8 +154,8 @@ class NestedAgentFeaturesTests {
 		};
 	}
 
-	private static String invoke(Agent<String, String> agent, boolean streamed) throws Exception {
-		if (streamed) {
+	private static String invoke(Agent<String, String> agent, boolean asynchronous) throws Exception {
+		if (asynchronous) {
 			try (AgentRun<String> run = agent.run("Hi")) {
 				return run.output();
 			}

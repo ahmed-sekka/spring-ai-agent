@@ -32,8 +32,9 @@ import org.springframework.util.Assert;
  * <p>
  * Subclasses implement {@link #execute(Object, ExecutionContext)} and, to support
  * resuming, {@link #resume(ExecutionContext)}. Both methods update the conversation,
- * publish events through the pipeline, and honor {@link ExecutionContext#isStreaming()}.
- * Context creation may be overridden to provide additional capabilities.
+ * publish events through the pipeline, and honor
+ * {@link ExecutionContext#isModelStreaming()}. Context creation may be overridden to
+ * provide additional capabilities.
  *
  * @author Sebastien Deleuze
  * @param <I> the agent input type
@@ -117,9 +118,9 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	@Override
-	public AgentRun<O> run(I input, RunIdentification runIdentification, boolean streaming) {
-		return AgentRun.start(runIdentification, streaming, this.pipeline,
-				(runPipeline, modelStreaming) -> doInvoke(input, runIdentification, null, runPipeline, modelStreaming));
+	public AgentRun<O> run(I input, RunIdentification runIdentification, boolean modelStreaming) {
+		return AgentRun.start(runIdentification, modelStreaming, this.pipeline,
+				(runPipeline, streamModel) -> doInvoke(input, runIdentification, null, runPipeline, streamModel));
 	}
 
 	@Override
@@ -139,10 +140,10 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	@Override
-	public <R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean streaming) {
+	public <R> AgentRun<O> resumeRun(RunIdentification runId, R value, boolean modelStreaming) {
 		this.pipeline.assertResumable(runId);
-		return AgentRun.start(runId, streaming, this.pipeline,
-				(runPipeline, modelStreaming) -> doInvoke(null, runId, value, runPipeline, modelStreaming));
+		return AgentRun.start(runId, modelStreaming, this.pipeline,
+				(runPipeline, streamModel) -> doInvoke(null, runId, value, runPipeline, streamModel));
 	}
 
 	/**
@@ -153,7 +154,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * {@link org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent
 	 * MessageEvent} for each appended message, and publish other events through the
 	 * {@link ExecutionContext#getPipeline() pipeline}. Model calls should honor
-	 * {@link ExecutionContext#isStreaming()}.
+	 * {@link ExecutionContext#isModelStreaming()}.
 	 * <p>
 	 * Cancelling an {@link AgentRun} interrupts the thread executing the agent. Results
 	 * delivered on other threads, like the callbacks of a client, should be handed over
@@ -186,8 +187,8 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	 * one by default.
 	 */
 	protected ExecutionContext createRootContext(RunIdentification runId, ExecutionPipeline pipeline,
-			boolean streaming) {
-		return ExecutionContext.root(runId, pipeline, streaming);
+			boolean modelStreaming) {
+		return ExecutionContext.root(runId, pipeline, modelStreaming);
 	}
 
 	/**
@@ -207,8 +208,9 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	private AgentRunResult<O> doInvoke(@Nullable I input, RunIdentification runIdentification, @Nullable Object value,
-			ExecutionPipeline runPipeline, boolean streaming) {
-		return RunLifecycle.execute(createRootContext(runIdentification, runPipeline, streaming), input, context -> {
+			ExecutionPipeline runPipeline, boolean modelStreaming) {
+		ExecutionContext rootContext = createRootContext(runIdentification, runPipeline, modelStreaming);
+		return RunLifecycle.execute(rootContext, input, context -> {
 			// Without input, the run resumes from the state restored by the features
 			Assert.state(input != null || context.hasResumeState(),
 					() -> "Run " + runIdentification + " has nothing to resume");

@@ -116,7 +116,7 @@ class ChatClientAgentTests {
 
 	@ParameterizedTest
 	@CsvSource({ "false", "true" })
-	void modelCallInterceptorRetriesAFailedModelRound(boolean streaming) throws Exception {
+	void modelCallInterceptorRetriesAFailedModelRound(boolean modelStreaming) throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.failure("model outage")
 			.reply("Sunny in Paris");
@@ -135,7 +135,7 @@ class ChatClientAgentTests {
 
 		Agent<String, String> agent = ChatClientAgent.builder(chatClient).interceptor(retry).build();
 
-		String output = (streaming ? agent.run("Weather in Paris?").output()
+		String output = (modelStreaming ? agent.run("Weather in Paris?").output()
 				: agent.result("Weather in Paris?").output());
 		assertThat(output).isEqualTo("Sunny in Paris");
 		assertThat(failures).singleElement().asString().contains("model outage");
@@ -362,7 +362,7 @@ class ChatClientAgentTests {
 
 	@ParameterizedTest
 	@CsvSource({ "false", "true" })
-	void inputIsNotAppendedWhenTheFirstModelRoundFails(boolean streaming) {
+	void inputIsNotAppendedWhenTheFirstModelRoundFails(boolean modelStreaming) {
 		ScriptedChatModel chatModel = new ScriptedChatModel().failure("model outage");
 		List<Message> appended = new CopyOnWriteArrayList<>();
 		List<Message> published = new CopyOnWriteArrayList<>();
@@ -375,7 +375,7 @@ class ChatClientAgentTests {
 			.build();
 
 		Throwable thrown = catchThrowable(() -> {
-			if (streaming) {
+			if (modelStreaming) {
 				agent.run("Weather in Paris?").output();
 			}
 			else {
@@ -390,7 +390,7 @@ class ChatClientAgentTests {
 
 	@ParameterizedTest
 	@CsvSource({ "false", "true" })
-	void toolRoundReturningDirectlyIsAppended(boolean streaming) throws Exception {
+	void toolRoundReturningDirectlyIsAppended(boolean modelStreaming) throws Exception {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}");
 		ToolCallback weatherTool = FunctionToolCallback
 			.builder("getWeather", (Map<String, String> input) -> "Sunny in " + input.get("city"))
@@ -405,7 +405,7 @@ class ChatClientAgentTests {
 			.listener(AgentListener.of(AgentEvent.class, events::add))
 			.build();
 
-		AgentRunResult<String> result = (streaming ? agent.run("Weather in Paris?").result()
+		AgentRunResult<String> result = (modelStreaming ? agent.run("Weather in Paris?").result()
 				: agent.result("Weather in Paris?"));
 
 		assertThat(result.output()).isEqualTo("\"Sunny in Paris\"");
@@ -426,7 +426,7 @@ class ChatClientAgentTests {
 
 	@ParameterizedTest
 	@CsvSource({ "false, false", "true, false", "false, true", "true, true" })
-	void failureOfATurnHookFailsTheRun(boolean streamed, boolean interruption) {
+	void failureOfATurnHookFailsTheRun(boolean asynchronous, boolean interruption) {
 		ScriptedChatModel chatModel = new ScriptedChatModel().replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
 			.reply("Sunny in Paris");
 		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(new WeatherTools()).build();
@@ -439,7 +439,7 @@ class ChatClientAgentTests {
 		}).listener(AgentListener.of(AgentEvent.class, event -> events.add(event))).build();
 
 		Throwable thrown = catchThrowable(() -> {
-			if (streamed) {
+			if (asynchronous) {
 				agent.run("Weather in Paris?").output();
 			}
 			else {

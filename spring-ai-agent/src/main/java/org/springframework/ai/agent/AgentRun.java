@@ -34,7 +34,8 @@ import org.springframework.ai.agent.conversation.ConversationEvent.MessageEvent;
 import org.springframework.ai.chat.messages.Message;
 
 /**
- * Handle for an agent invocation, exposing an event stream and a final result.
+ * Handle for an asynchronous agent run, exposing its event stream, message stream, output
+ * or result.
  *
  * <p>
  * {@link #events()}, {@link #messages()}, {@link #output()}, and {@link #result()} are
@@ -42,9 +43,10 @@ import org.springframework.ai.chat.messages.Message;
  * {@link IllegalStateException}. Events are not replayed.
  *
  * <p>
- * The agent runs on a producer thread and pauses when the consumer falls behind. Use
- * try-with-resources when consuming a stream to ensure that the run is {@link #close()
- * closed}: <pre class="code">
+ * The agent runs on a producer thread and pauses when the consumer falls behind.
+ * Consuming a view blocks the consumer thread until the next element or the end of the
+ * run, so prefer a virtual thread. Use try-with-resources to ensure that the run is
+ * {@link #close() closed}: <pre class="code">
  * try (AgentRun&lt;String&gt; run = agent.run("Weather in Paris?")) {
  *     Source&lt;Message&gt; messages = run.messages();
  *     while (messages.receiveNext()) {
@@ -66,7 +68,7 @@ public final class AgentRun<O> implements AutoCloseable {
 
 	private final RunIdentification runId;
 
-	private final boolean streaming;
+	private final boolean modelStreaming;
 
 	private final Source<AgentEvent> events;
 
@@ -74,9 +76,10 @@ public final class AgentRun<O> implements AutoCloseable {
 
 	private volatile @Nullable Outcome outcome;
 
-	private AgentRun(RunIdentification runId, boolean streaming, Function<AgentRun<O>, Source<AgentEvent>> events) {
+	private AgentRun(RunIdentification runId, boolean modelStreaming,
+			Function<AgentRun<O>, Source<AgentEvent>> events) {
 		this.runId = runId;
-		this.streaming = streaming;
+		this.modelStreaming = modelStreaming;
 		this.events = events.apply(this);
 	}
 
@@ -87,7 +90,7 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * run event. The stream completes normally on return or
 	 * {@link InteractionRequiredException}, and exceptionally on other failures.
 	 * @param runId the run identification
-	 * @param streaming whether the model is asked to stream its responses, given to
+	 * @param modelStreaming whether the model is asked to stream its responses, given to
 	 * {@code body}
 	 * @param pipeline the pipeline of the agent
 	 * @param body the execution of the agent, publishing its events with the given
@@ -95,18 +98,19 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * @see Body
 	 * @see AgentListener
 	 */
-	public static <O> AgentRun<O> start(RunIdentification runId, boolean streaming, ExecutionPipeline pipeline,
+	public static <O> AgentRun<O> start(RunIdentification runId, boolean modelStreaming, ExecutionPipeline pipeline,
 			Body<O> body) {
-		return new AgentRun<>(runId, streaming, run -> startProducer(run.producer(pipeline, streaming, body)));
+		return new AgentRun<>(runId, modelStreaming,
+				run -> startProducer(run.producer(pipeline, modelStreaming, body)));
 	}
 
-	private Producer<AgentEvent> producer(ExecutionPipeline pipeline, boolean streaming, Body<O> body) {
+	private Producer<AgentEvent> producer(ExecutionPipeline pipeline, boolean modelStreaming, Body<O> body) {
 		return streamSink -> {
 			ExecutionPipeline runPipeline = pipeline.forRun(streamSink);
 			Throwable failure = null;
 			// Recorded before the stream completes, which publishes it to the consumer
 			try {
-				this.outcome = new Completed<>(body.execute(runPipeline, streaming));
+				this.outcome = new Completed<>(body.execute(runPipeline, modelStreaming));
 			}
 			catch (InteractionRequiredException ex) {
 				// Already published as a RunInterruptedEvent
@@ -164,11 +168,11 @@ public final class AgentRun<O> implements AutoCloseable {
 	}
 
 	/**
-	 * Return whether model response streaming was requested.
+	 * Return whether model streaming was requested.
 	 * @see Agent#run(Object, RunIdentification, boolean)
 	 */
-	public boolean isStreaming() {
-		return this.streaming;
+	public boolean isModelStreaming() {
+		return this.modelStreaming;
 	}
 
 	/**
@@ -306,16 +310,16 @@ public final class AgentRun<O> implements AutoCloseable {
 	public interface Body<O> {
 
 		/**
-		 * Execute the agent on a root context created with the given pipeline and
+		 * Execute the agent on a root context created with the given pipeline and model
 		 * streaming flag, see
 		 * {@link ExecutionContext#root(RunIdentification, ExecutionPipeline, boolean)}.
 		 * @param pipeline the pipeline of the agent, bound to the run
-		 * @param streaming whether the model is asked to stream its responses, as given
-		 * to {@link #start}
+		 * @param modelStreaming whether the model is asked to stream its responses, as
+		 * given to {@link #start}
 		 * @return the result of the run, typically returned by
 		 * {@link RunLifecycle#execute(ExecutionContext, Object, java.util.function.Consumer, Function)}
 		 */
-		AgentRunResult<O> execute(ExecutionPipeline pipeline, boolean streaming);
+		AgentRunResult<O> execute(ExecutionPipeline pipeline, boolean modelStreaming);
 
 	}
 

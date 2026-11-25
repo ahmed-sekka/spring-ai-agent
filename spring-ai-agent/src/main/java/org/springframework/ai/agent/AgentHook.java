@@ -21,8 +21,9 @@ package org.springframework.ai.agent;
  *
  * <p>
  * Hooks run inline and may update the context. Exceptions fail the invocation; throwing
- * {@link InteractionRequiredException} from a hook does not interrupt it. Streaming
- * callbacks may run on Reactor threads without the caller's thread-local state.
+ * {@link InteractionRequiredException} from a hook does not interrupt it. With model
+ * streaming, callbacks may run on Reactor threads without the caller's thread-local
+ * state.
  *
  * <p>
  * A hook may implement several boundary interfaces and be installed once. Ordering is

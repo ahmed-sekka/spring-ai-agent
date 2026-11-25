@@ -70,8 +70,8 @@ import org.springframework.util.Assert;
  * {@link ExecutionContext#consumeResumeValue(ParameterizedTypeReference)}.
  *
  * <p>
- * When streaming, later model rounds and tool calls may execute on Reactor threads. Model
- * interceptors receive aggregated responses; response frames are published as they
+ * With model streaming, later model rounds and tool calls may execute on Reactor threads.
+ * Model interceptors receive aggregated responses; response frames are published as they
  * arrive.
  *
  * @author Eric Bottard
@@ -168,21 +168,21 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 		List<Message> messages = new ArrayList<>(conversation.getMessages());
 		messages.addAll(inputMessages);
 		Prompt toSend = new Prompt(messages, options);
-		boolean streaming = context.isStreaming();
+		boolean modelStreaming = context.isModelStreaming();
 		// The ModelEventsAdvisor appends the input once the first model round completes
 		ModelEventsAdvisor modelEventsAdvisor = new ModelEventsAdvisor(context, inputMessages);
 		CheckpointAdvisor checkpointAdvisor = new CheckpointAdvisor(context, TURN);
 		ChatClientRequestSpec request = this.chatClient.prompt(toSend).advisors(advisors -> {
 			advisors.param(ExecutionContext.KEY, context)
 				.advisors(modelEventsAdvisor, new ToolEventsAdvisor(context), checkpointAdvisor);
-			if (streaming && this.converter != null) {
+			if (modelStreaming && this.converter != null) {
 				advisors.advisors(new StructuredOutputStreamAdvisor(this.converter));
 			}
 		}).toolContext(Map.of(ExecutionContext.KEY, context));
 
 		O output;
 		ChatResponse response;
-		if (streaming) {
+		if (modelStreaming) {
 			// The frames of each model round are published by the ModelEventsAdvisor
 			response = lastResult(request.stream().chatResponse());
 			String text = Objects.requireNonNull(Objects.requireNonNull(response.getResult()).getOutput().getText(),

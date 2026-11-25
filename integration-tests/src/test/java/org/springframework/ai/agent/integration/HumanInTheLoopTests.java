@@ -51,9 +51,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * call writing the draft, are not executed again. The answer is typed: it becomes the
  * output of the interrupt node.
  * <p>
- * With a {@link Agent#output(Object) blocking invocation}, the interruption is thrown as
- * an {@link InteractionRequiredException}. With a {@link Agent#run(Object) streamed run},
- * it is the last event of the run, which ends normally.
+ * With a {@link Agent#result(Object) synchronous run}, the interruption is thrown as an
+ * {@link InteractionRequiredException}. With an {@link Agent#run(Object) asynchronous
+ * run}, it is the last event of the run, which ends normally.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -84,7 +84,7 @@ class HumanInTheLoopTests {
 	}
 
 	@Test
-	void approveADraftWhileStreaming() throws Exception {
+	void approveADraftInAnAsynchronousRun() throws Exception {
 		Checkpointer checkpointer = new InMemoryCheckpointer();
 
 		AgentEvent last = null;
@@ -99,7 +99,7 @@ class HumanInTheLoopTests {
 		RunInterruptedEvent interruption = (RunInterruptedEvent) last;
 		assertThat(interruption.payload()).isEqualTo("Publish 'Petals wake, spring is here'?");
 
-		// ... and resume with the answer, as a new streamed run, even after a restart
+		// ... and resume with the answer, as a new asynchronous run, even after a restart
 		try (AgentRun<Approval> resumed = publisher(checkpointer).resumeRun(interruption.runId(),
 				new Approval(true, "Lovely"))) {
 			assertThat(resumed.output()).isEqualTo(new Approval(true, "Lovely"));

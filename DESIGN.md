@@ -12,17 +12,17 @@
 - **Subgraph vs subagent.** A subgraph is a fragment of the *same* agent, sharing its model, tools and conversation. A subagent is *another* agent, with its own model, tools, instructions, features and conversation. Both run on a context nested in the one of their parent.
 - **Java and Kotlin.** Kotlin extensions are provided where they bring a real benefit, typically reified type parameters capturing generic types, like `inputType<List<String>>()`.
 - **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through A2A or ACP. This is not implemented yet.
-- Unified API designed for Virtual Threads, for both blocking and streaming modes, while providing Java 17 compatibility if needed. 
+- Unified API designed for Virtual Threads, for both synchronous and asynchronous runs, while providing Java 17 compatibility if needed.
 
 ## Agents
 
 `Agent<I, O>` is the entry point of the framework:
 
 ```java
-AgentRunResult<O> result(I input);                                              // blocking, also with a RunIdentification
-AgentRun<O> run(I input);                                                       // streamed, see Streaming
-<R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);           // resume an interrupted run
-<R> AgentRun<O> resumeRun(RunIdentification runId, R value);                    // resume an interrupted run, streamed
+AgentRunResult<O> result(I input);                                              // synchronous, also with a RunIdentification
+AgentRun<O> run(I input);                                                       // asynchronous, see Asynchronous runs
+<R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);           // resume an interrupted run, synchronous
+<R> AgentRun<O> resumeRun(RunIdentification runId, R value);                    // resume an interrupted run, asynchronous
 AgentRunResult<O> nestedResult(I input, ExecutionContext parent, String name, ExecutionContextPropagation propagation);  // as a subagent
 ```
 
@@ -50,7 +50,7 @@ String answer = agent.result("Weather in Paris?").output();
 
 ### Run result
 
-`result(..)`, `resumeResult(..)` and `AgentRun#result()` return an `AgentRunResult<O>`, also carried by the `RunCompletedEvent` of a streamed run. Besides `runId()` and `output()`:
+`result(..)`, `resumeResult(..)` and `AgentRun#result()` return an `AgentRunResult<O>`, also carried by the `RunCompletedEvent` of an asynchronous run. Besides `runId()` and `output()`:
 
 - **`messages()`** is the main conversation once the run completed, session history included. For the messages of the run alone, read `AgentRun#messages()`, the messages appended to the main conversation during the run, or the `MessageEvent`s, which also include the private conversations of subagents.
 - **`usage()`** sums the model calls of the run, subagents included, the ones made before a resume included.
@@ -58,7 +58,7 @@ String answer = agent.result("Weather in Paris?").output();
 
 ## Execution contexts
 
-An `ExecutionContext` is created when an attempt to run an agent starts, and ends with that attempt. It holds what a run shares: the run identification, the `ExecutionPipeline` publishing the [events](#features), whether model responses stream, the `Conversation`, its own `SerializableStorage`, typed [attributes](#attributes), its parent and root contexts, and its `getPath()` from the root, like `research/`. Advisors and tools find it under `ExecutionContext.KEY`, with `ExecutionContext.from(Map)`.
+An `ExecutionContext` is created when an attempt to run an agent starts, and ends with that attempt. It holds what a run shares: the run identification, the `ExecutionPipeline` publishing the [events](#features), whether the model streams its responses, the `Conversation`, its own `SerializableStorage`, typed [attributes](#attributes), its parent and root contexts, and its `getPath()` from the root, like `research/`. Advisors and tools find it under `ExecutionContext.KEY`, with `ExecutionContext.from(Map)`.
 
 Contexts form a tree: the **root context** of the top-level agent, and the **nested contexts**, each with a parent, created for:
 
@@ -159,7 +159,7 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 
 - **The parent is never touched while the subagent runs**: overridden attributes are set on the nested context only, and only `DELEGATED` writes to the parent conversation, on completion. The propagation is applied again when a run resumes inside the subagent.
 - **Only the main conversation** goes through the `ConversationInterceptor`s, like the one of the `SessionFeature`: private conversations are neither persisted by the session nor compacted. Their messages are still published as `MessageEvent`s, with `mainConversation()` false, on the path of the subagent, while the exchange appended by `DELEGATED` is published on the path of the parent, and is the only part of the subagent in `AgentRun#messages()`.
-- **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and stream of the outer run.
+- **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and event stream of the outer run.
 - **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation, except its `RunHook`s, since it has no run of its own.
 - **Failure and interruption.** An exception fails the node or tool call of the parent. An interrupt reaches the caller of the top-level agent, and resuming re-enters the subagent.
 - 
@@ -199,13 +199,13 @@ A feature can implement the interfaces it needs and install itself, like `Checkp
 | `TurnProgressedEvent` | When a `ChatClientAgent` completes a round of its tool loop | `AgentListener<TurnProgressedEvent>` | `TurnHook` | |
 | `NodeStartedEvent`, `NodeCompletedEvent`, `NodeFailedEvent` | Around each node execution | `NodeListener` | | `NodeInterceptor` |
 | `ModelCallStartedEvent`, `ModelCallCompletedEvent`, `ModelCallFailedEvent` | Around each model call | `ModelListener` | | `ModelCallInterceptor` |
-| `ModelFrameEvent` | For each content frame of a model response: its deltas when streaming, then its complete frames | `ModelListener` | | |
+| `ModelFrameEvent` | For each content frame of a model response: its deltas with model streaming, then its complete frames | `ModelListener` | | |
 | `MessageEvent` | By the conversation, for each message appended to it, the private conversations of subagents included, see `mainConversation()` | `ConversationListener` | | `ConversationInterceptor` |
 | `ToolCallStartedEvent`, `ToolCallCompletedEvent`, `ToolCallFailedEvent` | Around each tool call, by a graph or a `ChatClient` | `ToolListener` | | `ToolCallInterceptor` |
 
 ### Hooks
 
-Hooks get the `ExecutionContext`, which they can change, like setting an attribute or restoring a resume state, and run inline on the agent thread, except in the later rounds of a streamed `ChatClientAgent` (see [Reactor](#known-limitations)): an exception thrown by a hook fails the run. They are named `on` + the event published right after them, while `before`/`after`/`around` is reserved for interceptors.
+Hooks get the `ExecutionContext`, which they can change, like setting an attribute or restoring a resume state, and run inline on the agent thread, except in the later rounds of a `ChatClientAgent` with model streaming (see [Reactor](#known-limitations)): an exception thrown by a hook fails the run. They are named `on` + the event published right after them, while `before`/`after`/`around` is reserved for interceptors.
 
 | Scope | Hooks | Listeners |
 | --- | --- | --- |
@@ -239,25 +239,29 @@ Listeners observe a run, always asynchronously and with the event only. Particip
 
 ### Interceptors
 
-Interceptors wrap an operation: they can change its arguments, proceed zero, one or several times, and change its result. They are the seam for durability, retries, fallback models, guardrails or tool approval. The events of an operation are published outside of its interceptors, except the `ModelFrameEvent`s, see [Streaming](#streaming). Since they run inline, unlike listeners, a feature installing both is responsible for the thread safety of their shared state.
+Interceptors wrap an operation: they can change its arguments, proceed zero, one or several times, and change its result. They are the seam for durability, retries, fallback models, guardrails or tool approval. The events of an operation are published outside of its interceptors, except the `ModelFrameEvent`s, see [Model streaming](#model-streaming). Since they run inline, unlike listeners, a feature installing both is responsible for the thread safety of their shared state.
 
 ## Durability and human in the loop
 
 - **`CheckpointerFeature`** saves a checkpoint after each node and each turn progress, with an `InMemoryCheckpointer` or a `FileCheckpointer`. Running the same `RunIdentification` again after a crash resumes after the last completed step, inside subgraphs and subagents included. The checkpoints of a run are deleted once it completes. An interrupted run resumes from its last checkpoint, executing again the step that interrupted it, so it can only be resumed if a graph node or a tool round completed before the interruption. For a `ChatClientAgent`, the `CheckpointAdvisor` appends each completed tool round to the conversation and reports a turn progress, so the tools of previous rounds are not executed again.
 - **How a run resumes**: at any nesting depth, where it left off. A graph follows its edges again from the output of the last completed node, so its edge conditions and transformers must be pure.
-- **Human in the loop**: `AgentNodes.interrupt(..)`, or a tool throwing an `InteractionRequiredException`, pauses the run with a question. `result(..)` throws the exception, and a streamed run ends with a `RunInterruptedEvent`. `resumeResult(runId, value)` or `resumeRun(runId, value)` resumes it with the answer, even with an agent built again after a restart. The run resumes from its last checkpoint, executing again the step that interrupted it, without its input, which requires a feature calling `ExecutionPipeline.Builder#resumable()` when installed, like `CheckpointerFeature`, otherwise an `IllegalStateException` is thrown. Each agent resuming is invoked with `AbstractAgent#resume(context)` and publishes an `AgentResumedEvent`.
+- **Human in the loop**: `AgentNodes.interrupt(..)`, or a tool throwing an `InteractionRequiredException`, pauses the run with a question. `result(..)` throws the exception, and an asynchronous run ends with a `RunInterruptedEvent`. `resumeResult(runId, value)` or `resumeRun(runId, value)` resumes it with the answer, even with an agent built again after a restart. The run resumes from its last checkpoint, executing again the step that interrupted it, without its input, which requires a feature calling `ExecutionPipeline.Builder#resumable()` when installed, like `CheckpointerFeature`, otherwise an `IllegalStateException` is thrown. Each agent resuming is invoked with `AbstractAgent#resume(context)` and publishes an `AgentResumedEvent`.
 - **Conversation memory**: the `SessionFeature` keeps the main conversation in a `SessionService`, keyed by the session id, optionally compacted.
 - **Iteration budget**: the `GraphWalker.MAX_ITERATIONS` attribute bounds the node executions of an agent, subgraphs and subagents included, to 100 by default, high enough for long tool loops while stopping runaway cycles. A subagent can set its own budget, with its builder or, taking precedence, its propagation, but not raise the ones of the agents it runs in: a node execution counts against the budget of every agent it runs in, and executes only while each count is below its budget. The counts are restored on resume.
 
-## Streaming
+## Asynchronous runs
 
-`Agent#run(..)` runs **the same code** as `result(..)`, on a producer thread, and returns an `AgentRun<O>` streaming the events of the run as a [stream-source](https://github.com/spring-projects-experimental/stream-source/) `Source<AgentEvent>`.
+Two independent choices apply to a run:
+
+- **Synchronous or asynchronous**: `Agent#result(..)` runs the agent on the caller's thread and returns its result, while `Agent#run(..)` runs **the same code** on a producer thread and returns an `AgentRun<O>`, consumed through its event stream, message stream, output or result, the streams being [stream-source](https://github.com/spring-projects-experimental/stream-source/) `Source`s.
+  `run(..)` returns immediately, but consuming the `AgentRun` blocks the consumer thread, so prefer a virtual thread: this is not a non-blocking API in the reactive sense.
+- **Model streaming**: whether the model is asked to stream its responses as deltas, with `ModelAccessor#stream(..)`, or to return them whole, with `ModelAccessor#call(..)`, see [Model streaming](#model-streaming).
 
 | | `result(..)` | `run(..)` |
 | --- | --- | --- |
 | Returns | An `AgentRunResult` | An `AgentRun` |
 | Runs on | The caller's thread | A producer thread owned by the run, virtual on Java 21+ |
-| Model responses | Whole | Streamed as deltas, unless `run(input, runId, false)` |
+| Model streaming | Disabled | Enabled, unless `run(input, runId, false)` |
 | Interruption | Throws `InteractionRequiredException` | Ends with a `RunInterruptedEvent` |
 | Resume | `resumeResult(runId, value)` | `resumeRun(runId, value)`, a new `AgentRun` with the same run id |
 
@@ -276,8 +280,13 @@ try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 - **End of the stream**: after a `RunCompletedEvent` or a `RunInterruptedEvent`, which is not a failure. A failed run throws its failure after the `RunFailedEvent`. `output()`, `result()` and `messages()` throw the original exception instances, the `InteractionRequiredException` keeping its payload.
 - **Backpressure**: events go through a bounded queue, so a consumer that stops reading eventually pauses the agent.
 - **Cancellation**: `AgentRun#cancel()` cancels the run explicitly, and `close()`, which releases it at the end of try-with-resources, does the same. Cancelling interrupts the agent thread and the listener callbacks in progress, waits for the agent to stop, and discards the unread events, so the stream must not be consumed afterwards. Cancellation is cooperative, see the [cancellation notes of stream-source](https://github.com/spring-projects-experimental/stream-source/blob/main/CANCELLATION.md). An agent handling results on other threads, like the callbacks of a client, hands them over to the agent thread, for example through a stream-source `Exchange`, so that their handling stops with it.
-- **Model streaming**: `ModelAccessor#stream(..)` returns a `Source` of `ChatModelFrame`s: the `Delta`s (`TextDelta`, `ReasoningDelta`), then the `Complete`s (`TextComplete`, `ReasoningComplete`, `ToolCallComplete`) of the aggregated response, then an `End`. Each content frame is published as a `ModelFrameEvent` as it is received, so a call retried by a `ModelCallInterceptor` publishes its frames again, and a response it changes is not reflected. Without streaming, the complete frames are published as well, so they are available in both modes. Deltas are a preview, not taken back if the call fails. `ChatModelFrame` and `ChatModelFrames`, in the `spring-ai-chat-model-frame` module, do not depend on the agents.
-- **`ChatClientAgent`** streams through `ChatClient#stream`: its `ModelEventsAdvisor` publishes the frames of each model round of the client's tool loop.
+
+## Model streaming
+
+`ModelAccessor#stream(..)` returns a `Source` of `ChatModelFrame`s: the `Delta`s (`TextDelta`, `ReasoningDelta`), then the `Complete`s (`TextComplete`, `ReasoningComplete`, `ToolCallComplete`) of the aggregated response, then an `End`. Each content frame is published as a `ModelFrameEvent` as it is received, so a call retried by a `ModelCallInterceptor` publishes its frames again, and a response it changes is not reflected. Without model streaming, the complete frames are published as well, so they are available with and without model streaming. Deltas are a preview, not taken back if the call fails. `ChatModelFrame` and `ChatModelFrames`, in the `spring-ai-chat-model-frame` module, do not depend on the agents.
+
+`ExecutionContext#isModelStreaming()` tells an agent whether to call or stream the model, the same for every context of the run, subagents included.
+A `ChatClientAgent` with model streaming streams through `ChatClient#stream`: its `ModelEventsAdvisor` publishes the frames of each model round of the client's tool loop.
 
 ## Attributes
 
@@ -302,4 +311,4 @@ Use an attribute for a value given to the run rather than produced by it, comput
 ## Known limitations
 
 - **Agents as tools.** The context of a subagent exposed as a tool is named after the tool, which is not unique when the model calls it more than once in a run, so resuming from a checkpoint taken inside it fails.
-- **Reactor.** Streaming support currently adapts a Reactor `Flux` to a `Source`, and a streamed `ChatClientAgent` runs its tools and later model rounds, with their hooks and interceptors, on Reactor's `boundedElastic` threads, without the `ThreadLocal`s of the agent thread. The target is to replace this Reactor-based infrastructure with a pure `Source` one in Spring AI 3.0.
+- **Reactor.** Model streaming currently adapts a Reactor `Flux` to a `Source`, and a `ChatClientAgent` with model streaming runs its tools and later model rounds, with their hooks and interceptors, on Reactor's `boundedElastic` threads, without the `ThreadLocal`s of the agent thread. The target is to replace this Reactor-based infrastructure with a pure `Source` one in Spring AI 3.0.

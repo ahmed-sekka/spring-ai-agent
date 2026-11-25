@@ -210,14 +210,14 @@ class AbstractAgentTests {
 
 			@Override
 			protected String execute(String input, ExecutionContext context) {
-				calls.add("execute " + input + " " + context.isStreaming());
+				calls.add("execute " + input + " " + context.isModelStreaming());
 				throw new InteractionRequiredException("Confirm?", context.getRunId(), context.getPath());
 			}
 
 			@Override
 			protected String resume(ExecutionContext context) {
 				String value = context.consumeResumeValue(STRING);
-				calls.add("resume " + value + " " + context.isStreaming());
+				calls.add("resume " + value + " " + context.isModelStreaming());
 				if (calls.size() < 3) {
 					throw new InteractionRequiredException("Confirm again?", context.getRunId(), context.getPath());
 				}
@@ -233,7 +233,7 @@ class AbstractAgentTests {
 				try (AgentRun<String> second = agent.resumeRun(run.getRunId(), "sure")) {
 					assertThat(second.output()).isEqualTo("sure");
 					assertThat(second.getRunId()).isEqualTo(run.getRunId());
-					assertThat(second.isStreaming()).isTrue();
+					assertThat(second.isModelStreaming()).isTrue();
 				}
 			}
 		}
@@ -269,7 +269,7 @@ class AbstractAgentTests {
 			@Override
 			protected String resume(ExecutionContext context) {
 				String value = context.consumeResumeValue(STRING);
-				calls.add("resume " + value + " " + context.isStreaming());
+				calls.add("resume " + value + " " + context.isModelStreaming());
 				if (calls.size() < 2) {
 					throw new InteractionRequiredException("Confirm again?", context.getRunId(), context.getPath());
 				}
@@ -283,16 +283,16 @@ class AbstractAgentTests {
 			List<AgentEvent> events = drain(run.events());
 			assertThat(events).last().isInstanceOf(RunInterruptedEvent.class);
 			assertThat(run.getRunId()).isEqualTo(runId);
-			assertThat(run.isStreaming()).isTrue();
+			assertThat(run.isModelStreaming()).isTrue();
 			try (AgentRun<String> resumed = agent.resumeRun(runId, "sure")) {
 				assertThat(resumed.output()).isEqualTo("sure");
 				assertThat(resumed.getRunId()).isEqualTo(runId);
-				assertThat(resumed.isStreaming()).isTrue();
+				assertThat(resumed.isModelStreaming()).isTrue();
 			}
 		}
 		try (AgentRun<String> run = agent.resumeRun(runId, "ok", false)) {
 			assertThat(run.output()).isEqualTo("ok");
-			assertThat(run.isStreaming()).isFalse();
+			assertThat(run.isModelStreaming()).isFalse();
 		}
 		assertThat(calls).containsExactly("resume yes true", "resume sure true", "resume ok false");
 	}
@@ -434,7 +434,7 @@ class AbstractAgentTests {
 			}
 			AssistantMessage reply = AssistantMessage.builder()
 				.content(answer)
-				.properties(context.isStreaming() ? Map.of("streaming", true) : Map.of())
+				.properties(context.isModelStreaming() ? Map.of("streaming", true) : Map.of())
 				.build();
 			context.getConversation().appendMessages(context, List.of(reply));
 			return answer;

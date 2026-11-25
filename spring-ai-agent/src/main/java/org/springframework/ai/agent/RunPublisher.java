@@ -75,7 +75,7 @@ final class RunPublisher {
 	/**
 	 * Start publishing to the given listeners, if any, and to the given stream, if any.
 	 * @param listeners the listeners of the run
-	 * @param streamSink the consumer of the stream of the run, if streamed
+	 * @param streamSink the consumer of the event stream of the run, if asynchronous
 	 */
 	static RunPublisher start(List<AgentListener<?>> listeners, @Nullable Sink<AgentEvent> streamSink) {
 		if (listeners.isEmpty()) {

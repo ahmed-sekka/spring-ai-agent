@@ -10,7 +10,7 @@ See [DESIGN.md](DESIGN.md) for an overview of the design.
 | Module | Content |
 | --- | --- |
 | `spring-ai-graph` | A generic graph library, without dependency on the rest of Spring AI |
-| `spring-ai-agent` | Agents, execution contexts, events, features and streaming, under `org.springframework.ai.agent` |
+| `spring-ai-agent` | Agents, synchronous and asynchronous runs, execution contexts, events, features and model streaming, under `org.springframework.ai.agent` |
 | `spring-ai-agent-checkpointer` | `CheckpointerFeature`, to resume a run after a crash or an interruption |
 | `spring-ai-agent-session` | `SessionFeature`, to keep conversations in a spring-ai-session `SessionService` |
 | `spring-ai-chat-model-frame` | `ChatModelFrame`, the typed frames of a streamed chat model response, and `ChatModelFrames`, to create and consume them |
@@ -40,10 +40,10 @@ The tests run offline with a `ScriptedChatModel`: replace it with a real `ChatMo
 | An agent exposed as a tool with `AgentTools`, running nested in the parent with its attributes, like the authenticated caller the model can not forge | `AgentAsToolTests` |
 | An orchestrator running a graph-based researcher, then a `ChatClientAgent` reviewer, and an agent as one step of a deterministic workflow | `MultiAgentCompositionTests` |
 | The advisors of a `ChatClient` applied to a graph, and the features of a `ChatClientAgent`, both reading the attributes of the run | `ChatClientAdvisorsAndEventsTests` |
-| Streamed runs: frames, messages, custom progress events, a multi-agent run, and the tool loop of a `ChatClientAgent` | `StreamingTests` |
+| Asynchronous runs: frames with model streaming, messages, custom progress events, a multi-agent run, and the tool loop of a `ChatClientAgent` | `AsynchronousRunTests` |
 | A trip planner running a researcher and a `ChatClientAgent` packer under their own propagation, resumed inside the researcher after a model failure | `TripPlannerTests` |
 | Conversations kept in a session by the `SessionFeature`, for a graph-based agent and a `ChatClientAgent` | `ConversationMemoryTests` |
-| Pausing a run for a human to approve a draft of the model, and resuming it with a typed answer, on an agent rebuilt after a restart or while streaming | `HumanInTheLoopTests` |
+| Pausing a run for a human to approve a draft of the model, and resuming it with a typed answer, on an agent rebuilt after a restart or in an asynchronous run | `HumanInTheLoopTests` |
 | The session id continuing the conversation, the run id keying the checkpoints, so a crashed run is re-attempted without repeating its steps | `RunIdentityTests` |
 
 ## Contributing

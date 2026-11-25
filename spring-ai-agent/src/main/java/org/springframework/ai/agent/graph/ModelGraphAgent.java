@@ -90,8 +90,8 @@ public class ModelGraphAgent<I, O> extends GraphAgent<I, O> {
 	 */
 	@Override
 	protected ExecutionContext createRootContext(RunIdentification runId, ExecutionPipeline pipeline,
-			boolean streaming) {
-		return ModelExecutionContext.root(runId, pipeline, streaming, this.modelAccessor, this.toolsContext,
+			boolean modelStreaming) {
+		return ModelExecutionContext.root(runId, pipeline, modelStreaming, this.modelAccessor, this.toolsContext,
 				this.instructions);
 	}
 
