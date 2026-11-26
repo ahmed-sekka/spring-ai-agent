@@ -562,7 +562,7 @@ class CheckpointerFeatureTests {
 		assertThat(agent.resumeResult(e.getRunId(), "yes").output()).isEqualTo("yes");
 		// The node running the subagent is entered again without input, to resume inside
 		// it after the node it completed
-		assertThat(events).containsExactly("AgentResumed@", "NodeStarted inner <IRRELEVANT>@", "AgentResumed@inner/",
+		assertThat(events).containsExactly("AgentResumed@", "NodeStarted inner draft@", "AgentResumed@inner/",
 				"NodeStarted gate draft@inner/");
 	}
 

@@ -59,8 +59,9 @@ public class NodeResumeState extends ResumeState {
 	public NodeResumeState(@JsonProperty("serializedConversation") List<JsonNode> serializedConversation,
 			@JsonProperty("serializedStorage") Map<String, JsonNode> serializedStorage,
 			@JsonProperty("name") String nodeName, @JsonProperty("serializedNodeOutput") JsonNode serializedNodeOutput,
-			@JsonProperty("usage") @JsonDeserialize(as = DefaultUsage.class) @Nullable Usage usage) {
-		super(serializedConversation, serializedStorage, null, nodeName, usage);
+			@JsonProperty("usage") @JsonDeserialize(as = DefaultUsage.class) @Nullable Usage usage,
+			@JsonProperty("serializedInputValue") JsonNode serializedInputValue) {
+		super(serializedConversation, serializedStorage, null, nodeName, usage, serializedInputValue);
 		this.serializedNodeOutput = serializedNodeOutput;
 	}
 
@@ -68,10 +69,13 @@ public class NodeResumeState extends ResumeState {
 	 * Create the resume state of the leaf graph node of the run.
 	 * @param usage the {@link org.springframework.ai.agent.ExecutionContext#getUsage()
 	 * usage} of the context of this level
+	 * @param serializedInputValue the serialized input of the context of this level
 	 */
 	public static NodeResumeState forLeaf(String nodeName, JsonNode serializedNodeOutput,
-			List<JsonNode> serializedConversation, Map<String, JsonNode> serializedStorage, @Nullable Usage usage) {
-		return new NodeResumeState(serializedConversation, serializedStorage, nodeName, serializedNodeOutput, usage);
+			List<JsonNode> serializedConversation, Map<String, JsonNode> serializedStorage, @Nullable Usage usage,
+			JsonNode serializedInputValue) {
+		return new NodeResumeState(serializedConversation, serializedStorage, nodeName, serializedNodeOutput, usage,
+				serializedInputValue);
 	}
 
 	/**

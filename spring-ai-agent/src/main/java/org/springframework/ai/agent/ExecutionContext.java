@@ -105,6 +105,8 @@ public class ExecutionContext {
 
 	private @Nullable Object resumeValue;
 
+	private @Nullable Object inputValue;
+
 	/**
 	 * Constructor for root contexts.
 	 * @param runId the run identification
@@ -428,6 +430,24 @@ public class ExecutionContext {
 	 */
 	public final String getPath() {
 		return this.path;
+	}
+
+	/**
+	 * Get the input this context was started with, the one of the agent or subgraph it
+	 * belongs to. It is saved in the {@link ResumeState} of this level, so that the node
+	 * running a subgraph or a subagent gets its input back when resuming.
+	 * @return the input, or {@code null} if not set, which is the case of the root
+	 * context of a run that is resuming
+	 */
+	public @Nullable Object getInputValue() {
+		return this.inputValue;
+	}
+
+	/**
+	 * Set the input this context was started with, right after creating it.
+	 */
+	public void setInputValue(@Nullable Object inputValue) {
+		this.inputValue = inputValue;
 	}
 
 	/**

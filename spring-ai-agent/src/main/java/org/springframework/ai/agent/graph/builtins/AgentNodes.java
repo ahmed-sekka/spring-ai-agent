@@ -177,11 +177,11 @@ public final class AgentNodes {
 	 */
 	public static <I, O> Node<I, O> subgraph(String name, Graph<I, O> graph) {
 		GraphWalker<I, O> walker = new GraphWalker<>(graph);
-		return builder(name).inputType(graph.getInputType())
-			.outputType(graph.getOutputType())
-			.action((input, ctx) -> walker.walk(input, ctx.nested(name)))
-			.requireContext(graph.getContextType())
-			.build();
+		return builder(name).inputType(graph.getInputType()).outputType(graph.getOutputType()).action((input, ctx) -> {
+			ExecutionContext nested = ctx.nested(name);
+			nested.setInputValue(input);
+			return walker.walk(input, nested);
+		}).requireContext(graph.getContextType()).build();
 	}
 
 	/**

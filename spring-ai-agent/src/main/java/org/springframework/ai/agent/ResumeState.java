@@ -29,6 +29,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo.Id;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.node.NullNode;
 
 import org.springframework.ai.agent.graph.NodeResumeState;
 import org.springframework.ai.chat.metadata.DefaultUsage;
@@ -82,6 +83,12 @@ public class ResumeState {
 	private final @Nullable Usage usage;
 
 	/**
+	 * The serialized {@link ExecutionContext#getInputValue() input} of the context of
+	 * this level.
+	 */
+	private final JsonNode serializedInputValue;
+
+	/**
 	 * Create a resume state, see {@link #forLeaf} and {@link #forNonLeaf}.
 	 * @param serializedConversation the serialized conversation of the context of this
 	 * level
@@ -90,37 +97,54 @@ public class ResumeState {
 	 * @param name the name of the step of this level to resume from
 	 * @param usage the {@link ExecutionContext#getUsage() usage} of the context of this
 	 * level, if any
+	 * @param serializedInputValue the serialized value that was input to this level
 	 */
 	@JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
 	public ResumeState(@JsonProperty("serializedConversation") List<JsonNode> serializedConversation,
 			@JsonProperty("serializedStorage") Map<String, JsonNode> serializedStorage,
 			@JsonProperty("child") @Nullable ResumeState child, @JsonProperty("name") String name,
-			@JsonProperty("usage") @JsonDeserialize(as = DefaultUsage.class) @Nullable Usage usage) {
+			@JsonProperty("usage") @JsonDeserialize(as = DefaultUsage.class) @Nullable Usage usage,
+			@JsonProperty("serializedInputValue") JsonNode serializedInputValue) {
 		this.serializedConversation = serializedConversation;
 		this.serializedStorage = serializedStorage;
 		this.child = child;
 		this.name = name;
 		this.usage = usage;
+		this.serializedInputValue = serializedInputValue;
+	}
+
+	/**
+	 * Create the resume state of the innermost level, which has no child, with a
+	 * {@code null} input.
+	 * @param usage the {@link ExecutionContext#getUsage() usage} of the context of this
+	 * level
+	 */
+	public static ResumeState forLeaf(String name, List<JsonNode> serializedConversation,
+			Map<String, JsonNode> serializedStorage, @Nullable Usage usage) {
+		return forLeaf(name, serializedConversation, serializedStorage, usage, NullNode.instance);
 	}
 
 	/**
 	 * Create the resume state of the innermost level, which has no child.
 	 * @param usage the {@link ExecutionContext#getUsage() usage} of the context of this
 	 * level
+	 * @param serializedInputValue the serialized input of the context of this level
 	 */
 	public static ResumeState forLeaf(String name, List<JsonNode> serializedConversation,
-			Map<String, JsonNode> serializedStorage, @Nullable Usage usage) {
-		return new ResumeState(serializedConversation, serializedStorage, null, name, usage);
+			Map<String, JsonNode> serializedStorage, @Nullable Usage usage, JsonNode serializedInputValue) {
+		return new ResumeState(serializedConversation, serializedStorage, null, name, usage, serializedInputValue);
 	}
 
 	/**
 	 * Create the resume state of a level whose step runs a subagent or a subgraph.
 	 * @param usage the {@link ExecutionContext#getUsage() usage} of the context of this
 	 * level
+	 * @param serializedInputValue the serialized input of the context of this level
 	 */
 	public static ResumeState forNonLeaf(String name, List<JsonNode> serializedConversation,
-			Map<String, JsonNode> serializedStorage, ResumeState child, @Nullable Usage usage) {
-		return new ResumeState(serializedConversation, serializedStorage, child, name, usage);
+			Map<String, JsonNode> serializedStorage, ResumeState child, @Nullable Usage usage,
+			JsonNode serializedInputValue) {
+		return new ResumeState(serializedConversation, serializedStorage, child, name, usage, serializedInputValue);
 	}
 
 	/**
@@ -170,6 +194,14 @@ public class ResumeState {
 	 */
 	public @Nullable Usage getUsage() {
 		return this.usage;
+	}
+
+	/**
+	 * The serialized {@link ExecutionContext#getInputValue() input} of the context of
+	 * this level, which is the input of the step of the previous level that runs it.
+	 */
+	public JsonNode getSerializedInputValue() {
+		return this.serializedInputValue;
 	}
 
 }
