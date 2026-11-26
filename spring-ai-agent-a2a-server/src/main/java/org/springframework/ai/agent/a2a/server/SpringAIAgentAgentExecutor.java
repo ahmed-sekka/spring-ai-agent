@@ -19,6 +19,9 @@ package org.springframework.ai.agent.a2a.server;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
 
 import io.spring.streamsource.Source;
 import org.a2aproject.sdk.server.agentexecution.AgentExecutor;
@@ -31,6 +34,8 @@ import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.Part;
 import org.a2aproject.sdk.spec.TextPart;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentEvent;
@@ -53,7 +58,14 @@ import org.springframework.util.Assert;
  */
 public class SpringAIAgentAgentExecutor implements AgentExecutor {
 
+	private static final Log logger = LogFactory.getLog(SpringAIAgentAgentExecutor.class);
+
 	private final Agent<List<Part<?>>, List<Artifact>> delegate;
+
+	// Runs being driven by an execute() call, so that cancel() can stop them. Removing
+	// an entry also claims the right to emit the terminal event of the task, as
+	// execute() and cancel() have distinct emitters.
+	private final ConcurrentMap<String, AgentRun<?>> activeRuns = new ConcurrentHashMap<>();
 
 	public SpringAIAgentAgentExecutor(Agent<List<Part<?>>, List<Artifact>> delegate) {
 		this.delegate = delegate;
@@ -71,61 +83,65 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 		// whole Agent.result() invocation (including across resumes). It maps to
 		// RunIdentification#runId
 
+		var identification = new RunIdentification(context.getContextId(), context.getTaskId());
+		Message message = context.getMessage();
+		Assert.notNull(message, "message should not be null in the case of execute()");
+		var parts = message.parts();
+
 		if (context.getTask() == null) {
 			emitter.submit();
-
 			emitter.startWork();
-			Message inputMessage = context.getMessage();
-			Assert.notNull(inputMessage, "message should not be null in the case of execute()");
-			var input = inputMessage.parts();
-
-			try (var run = this.delegate.run(input,
-					new RunIdentification(context.getContextId(), context.getTaskId()))) {
-				translateAgentRunEvents(run, emitter);
-			}
-			catch (IOException ioe) {
-				throw new InternalError(ioe.getMessage());
-			}
-			catch (InterruptedException e) {
-				throw new RuntimeException(e);
-			}
-
+			runAndTranslate(context.getTaskId(), emitter, () -> this.delegate.run(parts, identification));
 		}
 		else {
 			emitter.startWork();
-			Message answerMessage = context.getMessage();
-			Assert.notNull(answerMessage, "message should not be null in the case of execute()");
-			var answer = answerMessage.parts();
-
-			try (var run = this.delegate.resumeRun(new RunIdentification(context.getContextId(), context.getTaskId()),
-					answer)) {
-				translateAgentRunEvents(run, emitter);
-			}
-			catch (IOException ioe) {
-				throw new InternalError(ioe.getMessage());
-			}
-			catch (InterruptedException e) {
-				throw new RuntimeException(e);
-			}
-
+			runAndTranslate(context.getTaskId(), emitter, () -> this.delegate.resumeRun(identification, parts));
 		}
 	}
 
-	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, AgentEmitter emitter)
+	private void runAndTranslate(String taskId, AgentEmitter emitter, Supplier<AgentRun<List<Artifact>>> start) {
+		try (var run = start.get()) {
+			this.activeRuns.put(taskId, run);
+			try {
+				translateAgentRunEvents(run, emitter, taskId);
+			}
+			finally {
+				this.activeRuns.remove(taskId, run);
+			}
+		}
+		catch (IOException ioe) {
+			throw new InternalError(ioe.getMessage());
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new RuntimeException(e);
+		}
+	}
+
+	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, AgentEmitter emitter, String taskId)
 			throws IOException, InterruptedException {
 		Source<AgentEvent> events = run.events();
 		while (events.receiveNext()) {
 			AgentEvent e = events.next();
 			if (e instanceof RunCompletedEvent ev) {
+				if (!this.activeRuns.remove(taskId, run)) {
+					return; // cancelled meanwhile: cancel() emits the terminal event
+				}
 				((List<Artifact>) ev.output())
 					.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
 				emitter.complete();
 			}
 			else if (e instanceof RunInterruptedEvent rie) {
+				if (!this.activeRuns.remove(taskId, run)) {
+					return;
+				}
 				emitter.requiresInput(
 						Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
 			}
 			else if (e instanceof RunFailedEvent rfe) {
+				if (!this.activeRuns.remove(taskId, run)) {
+					return;
+				}
 				var exceptionMsgAsA2AMsg = Optional.ofNullable(rfe.error().getMessage())
 					.map(s -> Message.builder().role(Role.ROLE_AGENT).parts(new TextPart(s)).build());
 				emitter.fail(exceptionMsgAsA2AMsg.orElse(null));
@@ -139,9 +155,23 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 
 	@Override
 	public void cancel(RequestContext context, AgentEmitter emitter) throws A2AError {
-		// TODO: lookup agentRun for task (which we'll need to store as state now)
-		// and agentRun.close()
+		// No entry means the task has no live run (e.g. it waits for input)
+		@SuppressWarnings("resource")
+		AgentRun<?> run = this.activeRuns.remove(context.getTaskId());
+		if (run != null) {
+			try {
+				run.cancel();
+			}
+			catch (RuntimeException ex) {
+				// The task is still reported as cancelled, as the client asked for it
+				logger.warn("Failed to cancel the run of task " + context.getTaskId(), ex);
+			}
+		}
 		emitter.cancel();
+	}
+
+	int activeRunCount() {
+		return this.activeRuns.size();
 	}
 
 }
