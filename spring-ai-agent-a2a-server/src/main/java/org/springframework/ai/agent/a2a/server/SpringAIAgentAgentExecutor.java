@@ -18,6 +18,7 @@ package org.springframework.ai.agent.a2a.server;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 import io.spring.streamsource.Source;
 import org.a2aproject.sdk.server.agentexecution.AgentExecutor;
@@ -27,20 +28,25 @@ import org.a2aproject.sdk.spec.A2AError;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.InternalError;
 import org.a2aproject.sdk.spec.Message;
+import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.Part;
+import org.a2aproject.sdk.spec.TextPart;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentEvent;
+import org.springframework.ai.agent.AgentLifecycleEvent.AgentStartedEvent;
 import org.springframework.ai.agent.AgentRun;
+import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
+import org.springframework.ai.agent.RunEvent.RunFailedEvent;
+import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.RunIdentification;
 import org.springframework.util.Assert;
 
 /**
  * An A2A {@link AgentExecutor} that runs a Spring AI {@link Agent} taking the parts of a
  * message and answering with artifacts. Every call is handled as a task: the A2A
- * {@code contextId} is the session id of the run and the task id is its run id, so that a
- * task that asked for input is resumed with the answering message. The events of the run
- * are translated to the emitter by an {@link EventTranslator}.
+ * {@code contextId} is the sessionId of the run and the task id is its runId, so that a
+ * task that asked for input is resumed with the answering message.
  *
  * @author Eric Bottard
  * @author Ilayaperumal Gopinathan
@@ -48,8 +54,6 @@ import org.springframework.util.Assert;
 public class SpringAIAgentAgentExecutor implements AgentExecutor {
 
 	private final Agent<List<Part<?>>, List<Artifact>> delegate;
-
-	private final EventTranslator translator = new LifecycleEventTranslator();
 
 	public SpringAIAgentAgentExecutor(Agent<List<Part<?>>, List<Artifact>> delegate) {
 		this.delegate = delegate;
@@ -67,8 +71,6 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 		// whole Agent.result() invocation (including across resumes). It maps to
 		// RunIdentification#runId
 
-		System.out.printf("ContextId: %s, taskId: %s%n", context.getContextId(), context.getTaskId());
-
 		if (context.getTask() == null) {
 			emitter.submit();
 
@@ -80,7 +82,6 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 			try (var run = this.delegate.run(input,
 					new RunIdentification(context.getContextId(), context.getTaskId()))) {
 				translateAgentRunEvents(run, emitter);
-
 			}
 			catch (IOException ioe) {
 				throw new InternalError(ioe.getMessage());
@@ -91,8 +92,6 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 
 		}
 		else {
-			System.out.println("2nd invocation with existing task now: " + context.getTask());
-
 			emitter.startWork();
 			Message answerMessage = context.getMessage();
 			Assert.notNull(answerMessage, "message should not be null in the case of execute()");
@@ -117,10 +116,25 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 		Source<AgentEvent> events = run.events();
 		while (events.receiveNext()) {
 			AgentEvent e = events.next();
-			System.out.println("In the executor: " + Thread.currentThread() + " " + e);
-			this.translator.accept(e, emitter);
+			if (e instanceof RunCompletedEvent ev) {
+				((List<Artifact>) ev.output())
+					.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
+				emitter.complete();
+			}
+			else if (e instanceof RunInterruptedEvent rie) {
+				emitter.requiresInput(
+						Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
+			}
+			else if (e instanceof RunFailedEvent rfe) {
+				var exceptionMsgAsA2AMsg = Optional.ofNullable(rfe.error().getMessage())
+					.map(s -> Message.builder().role(Role.ROLE_AGENT).parts(new TextPart(s)).build());
+				emitter.fail(exceptionMsgAsA2AMsg.orElse(null));
+			}
+			else if (e instanceof AgentStartedEvent) {
+				emitter.startWork(
+						Message.builder().role(Role.ROLE_AGENT).parts(new TextPart("AgentStartedEvent")).build());
+			}
 		}
-		System.out.println("Out of the while loop");
 	}
 
 	@Override
