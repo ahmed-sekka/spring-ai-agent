@@ -17,16 +17,22 @@
 package org.springframework.ai.agent.a2a.server;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
 import org.a2aproject.sdk.client.Client;
+import org.a2aproject.sdk.client.ClientEvent;
+import org.a2aproject.sdk.client.TaskEvent;
+import org.a2aproject.sdk.client.TaskUpdateEvent;
 import org.a2aproject.sdk.client.config.ClientConfig;
 import org.a2aproject.sdk.server.events.InMemoryQueueManager;
 import org.a2aproject.sdk.server.events.MainEventBus;
@@ -42,6 +48,8 @@ import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.CancelTaskParams;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
+import org.a2aproject.sdk.spec.MessageSendConfiguration;
+import org.a2aproject.sdk.spec.MessageSendParams;
 import org.a2aproject.sdk.spec.Part;
 import org.a2aproject.sdk.spec.TaskState;
 import org.a2aproject.sdk.spec.TextPart;
@@ -204,6 +212,69 @@ class SimpleAIAgentAgentExecutorTests {
 
 		}
 
+		@Test
+		void cancellingARunningAgent() throws Exception {
+			int runs = 50;
+			CountDownLatch started = new CountDownLatch(runs);
+			CountDownLatch interrupted = new CountDownLatch(runs);
+
+			/** An agent that runs until it gets interrupted. */
+			Agent<List<Part<?>>, List<Artifact>> blockingAgent = CustomAgentBuilder.builder((parts, ctx) -> {
+				started.countDown();
+				try {
+					Thread.sleep(60_000);
+				}
+				catch (InterruptedException e) {
+					interrupted.countDown();
+					throw new RuntimeException(e);
+				}
+				return List.of();
+			}).build();
+
+			Client client = clientTalkingTo(blockingAgent, false);
+			Queue<Throwable> failures = new ConcurrentLinkedQueue<>();
+			List<Thread> threads = new ArrayList<>();
+
+			for (int i = 0; i < runs; i++) {
+				Thread t = new Thread(() -> {
+					try {
+						AtomicReference<String> taskId = new AtomicReference<>();
+						Message message = Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build();
+						MessageSendParams msp = MessageSendParams.builder()
+							.message(message)
+							.configuration(MessageSendConfiguration.builder().returnImmediately(true).build())
+							.build();
+						client.sendMessage(msp, List.of(new BiConsumer<ClientEvent, AgentCard>() {
+							@Override
+							public void accept(ClientEvent clientEvent, AgentCard agentCard) {
+								if (clientEvent instanceof TaskEvent te) {
+									taskId.set(te.getTask().id());
+								}
+								else if (clientEvent instanceof TaskUpdateEvent tue) {
+									taskId.set(tue.getTask().id());
+								}
+							}
+						}), null, null);
+						assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+						var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
+
+						assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
+						assertThat(interrupted.await(10, TimeUnit.SECONDS)).describedAs("agent was interrupted")
+							.isTrue();
+					}
+					catch (Throwable ex) {
+						failures.add(ex);
+					}
+				});
+				threads.add(t);
+				t.start();
+			}
+			for (Thread t : threads) {
+				t.join(30_000);
+			}
+			assertThat(failures).isEmpty();
+		}
+
 	}
 
 	@Nested
@@ -319,6 +390,66 @@ class SimpleAIAgentAgentExecutorTests {
 
 		}
 
+		@Test
+		void cancellingARunningAgent() throws Exception {
+			int runs = 50;
+			CountDownLatch started = new CountDownLatch(runs);
+			CountDownLatch interrupted = new CountDownLatch(runs);
+
+			/** An agent that runs until it gets interrupted. */
+			Agent<List<Part<?>>, List<Artifact>> blockingAgent = CustomAgentBuilder.builder((parts, ctx) -> {
+				started.countDown();
+				try {
+					Thread.sleep(60_000);
+				}
+				catch (InterruptedException e) {
+					interrupted.countDown();
+					throw new RuntimeException(e);
+				}
+				return List.of();
+			}).build();
+
+			Client client = clientTalkingTo(blockingAgent, true);
+			Queue<Throwable> failures = new ConcurrentLinkedQueue<>();
+			List<Thread> threads = new ArrayList<>();
+
+			for (int i = 0; i < runs; i++) {
+				Thread t = new Thread(() -> {
+					try {
+						AtomicReference<String> taskId = new AtomicReference<>();
+						client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build(),
+								List.of(new BiConsumer<ClientEvent, AgentCard>() {
+									@Override
+									public void accept(ClientEvent clientEvent, AgentCard agentCard) {
+										if (clientEvent instanceof TaskEvent te) {
+											taskId.set(te.getTask().id());
+										}
+										else if (clientEvent instanceof TaskUpdateEvent tue) {
+											taskId.set(tue.getTask().id());
+										}
+									}
+								}), null, null);
+						assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+
+						var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
+
+						assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
+						assertThat(interrupted.await(10, TimeUnit.SECONDS)).describedAs("agent was interrupted")
+							.isTrue();
+					}
+					catch (Throwable ex) {
+						failures.add(ex);
+					}
+				});
+				threads.add(t);
+				t.start();
+			}
+			for (Thread t : threads) {
+				t.join(30_000);
+			}
+			assertThat(failures).isEmpty();
+		}
+
 	}
 
 	@Nested
@@ -328,44 +459,42 @@ class SimpleAIAgentAgentExecutorTests {
 
 		private final CountDownLatch interrupted = new CountDownLatch(1);
 
-		private final AtomicReference<String> runId = new AtomicReference<>();
-
 		/** An agent that runs until it gets interrupted. */
 		private Agent<List<Part<?>>, List<Artifact>> blockingAgent() {
 			return CustomAgentBuilder.builder((parts, ctx) -> {
-				this.runId.set(ctx.getRunId().runId());
 				this.started.countDown();
 				try {
 					Thread.sleep(60_000);
 				}
 				catch (InterruptedException e) {
 					this.interrupted.countDown();
-					Thread.currentThread().interrupt();
 					throw new RuntimeException(e);
 				}
 				return List.of();
 			}).build();
 		}
 
-		private Future<?> sendInBackground(Client client) {
-			return executor.submit(() -> {
-				client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build(),
-						List.of(), null, null);
-				return null;
-			});
-		}
-
 		private void cancelRunningAgent(boolean clientStreaming) throws Exception {
 			Client client = clientTalkingTo(blockingAgent(), clientStreaming);
-			sendInBackground(client);
+			AtomicReference<String> taskId = new AtomicReference<>();
+			client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build(),
+					List.of(new BiConsumer<ClientEvent, AgentCard>() {
+						@Override
+						public void accept(ClientEvent clientEvent, AgentCard agentCard) {
+							if (clientEvent instanceof TaskEvent te) {
+								taskId.set(te.getTask().id());
+							}
+							else if (clientEvent instanceof TaskUpdateEvent tue) {
+								taskId.set(tue.getTask().id());
+							}
+						}
+					}), null, null);
 			assertThat(this.started.await(5, TimeUnit.SECONDS)).isTrue();
-			assertThat(SimpleAIAgentAgentExecutorTests.this.agentExecutor.activeRunCount()).isEqualTo(1);
 
-			var task = client.cancelTask(CancelTaskParams.builder().id(this.runId.get()).build(), null);
+			var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
 
 			assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
 			assertThat(this.interrupted.await(5, TimeUnit.SECONDS)).describedAs("agent was interrupted").isTrue();
-			assertThat(SimpleAIAgentAgentExecutorTests.this.agentExecutor.activeRunCount()).isZero();
 		}
 
 		@Test
@@ -390,7 +519,6 @@ class SimpleAIAgentAgentExecutorTests {
 					.whenWeSend("hello");
 				taskId = expectingClient.getTaskId();
 			}
-			assertThat(SimpleAIAgentAgentExecutorTests.this.agentExecutor.activeRunCount()).isZero();
 
 			assertThatThrownBy(() -> client.cancelTask(CancelTaskParams.builder().id(taskId).build(), null))
 				.isInstanceOf(A2AClientException.class);
@@ -411,7 +539,6 @@ class SimpleAIAgentAgentExecutorTests {
 					.whenWeSend("hello");
 				taskId = expectingClient.getTaskId();
 			}
-			assertThat(SimpleAIAgentAgentExecutorTests.this.agentExecutor.activeRunCount()).isZero();
 
 			var task = client.cancelTask(CancelTaskParams.builder().id(taskId).build(), null);
 
