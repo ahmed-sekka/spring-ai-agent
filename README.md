@@ -7,13 +7,7 @@ See [DESIGN.md](DESIGN.md) for an overview of the design and of the features sup
 
 ## Getting started
 
-### Create a Spring AI application
-
-Generate a Spring Boot 4.2 project, which uses Spring AI 2.1, on [start.spring.io](https://start.spring.io/#!type=maven-project&language=java&bootVersion=4.2.0&javaVersion=25&dependencies=spring-ai-ollama), with Java 25, Java or Kotlin, and the `Ollama` dependency to run a model locally.
-Any other Spring AI chat model starter, like `OpenAI` or `Anthropic`, works the same way.
-
-### Add the dependency
-
+To get started, add the `spring-ai-agent` dependency to your Spring AI 2.1 project.
 Spring AI Agent snapshots are published to the Spring snapshot repository.
 
 With Maven, in `pom.xml`:
@@ -38,7 +32,7 @@ With Maven, in `pom.xml`:
 </repositories>
 ```
 
-With Gradle Kotlin DSL, in `build.gradle.kts`:
+With Gradle, in `build.gradle.kts`:
 
 ```kotlin
 repositories {
@@ -51,110 +45,19 @@ dependencies {
 }
 ```
 
-### Create a first agent
+See [GETTING-STARTED.md](GETTING-STARTED.md) for a step-by-step guide creating a first agent, and the [integration tests](#integration-tests) for more use cases.
 
-Install [Ollama](https://ollama.com), pull a model supporting tool calling, and configure it in `application.properties`:
+## Dependencies
 
-```shell
-ollama pull qwen3
-```
+All the dependencies use the `org.springframework.experimental.ai` group id.
 
-```properties
-spring.ai.ollama.chat.model=qwen3
-```
-
-Declare a tool the model can call, in Java:
-
-```java
-public class DateTimeTools {
-
-	@Tool(description = "Get the current date and time in the user timezone")
-	public String getCurrentDateTime() {
-		return ZonedDateTime.now().toString();
-	}
-
-}
-```
-
-Or in Kotlin:
-
-```kotlin
-class DateTimeTools {
-
-	@Tool(description = "Get the current date and time in the user timezone")
-	fun getCurrentDateTime(): String = ZonedDateTime.now().toString()
-
-}
-```
-
-Create a `ModelGraphAgent` running the built-in `ToolCallLoop` graph, which calls the model and executes the tools it asks for until it answers, with the `ChatModel` auto-configured by Spring Boot, in Java:
-
-```java
-@SpringBootApplication
-public class DemoApplication {
-
-	public static void main(String[] args) {
-		SpringApplication.run(DemoApplication.class, args);
-	}
-
-	@Bean
-	Agent<String, String> assistant(ChatModel chatModel) {
-		return ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
-			.instructions("You are a helpful assistant, answer in one sentence")
-			.tools(new DateTimeTools())
-			.build();
-	}
-
-	@Bean
-	ApplicationRunner runner(Agent<String, String> assistant) {
-		return args -> System.out.println(assistant.result("What day is tomorrow?").output());
-	}
-
-}
-```
-
-Or in Kotlin, with the `toolCallLoop<I, O>()` variant of `ToolCallLoop`:
-
-```kotlin
-@SpringBootApplication
-class DemoApplication {
-
-	@Bean
-	fun assistant(chatModel: ChatModel): Agent<String, String> =
-		ModelGraphAgent.builder(toolCallLoop<String, String>(), chatModel)
-			.instructions("You are a helpful assistant, answer in one sentence")
-			.tools(DateTimeTools())
-			.build()
-
-	@Bean
-	fun runner(assistant: Agent<String, String>) = ApplicationRunner {
-		println(assistant.result("What day is tomorrow?").output())
-	}
-
-}
-
-fun main(args: Array<String>) {
-	runApplication<DemoApplication>(*args)
-}
-```
-
-Run the application with `./mvnw spring-boot:run` or `./gradlew bootRun`.
-The `ToolCallLoop` graph can then be replaced by your own `Graph`, mixing model and tool calls with other steps, or built with the type-safe `modelGraphAgent { }` Kotlin DSL, see the [integration tests](#integration-tests) for more use cases.
-
-## Modules
-
-| Module | Content |
+| Artifact | Content |
 | --- | --- |
-| `spring-ai-graph` | A generic graph library, without dependency on the rest of Spring AI |
-| `spring-ai-agent` | Agents, synchronous and asynchronous runs, execution contexts, events, features and model streaming, under `org.springframework.ai.agent` |
+| `spring-ai-agent` | Agents, graph-based workflows, synchronous and asynchronous runs, execution contexts, events, features and model streaming, under `org.springframework.ai.agent` |
 | `spring-ai-agent-checkpointer` | `CheckpointerFeature`, to resume a run after a crash or an interruption |
 | `spring-ai-agent-session` | `SessionFeature`, to keep conversations in a spring-ai-session `SessionService` |
-| `spring-ai-chat-model-frame` | `ChatModelFrame`, the typed frames of a streamed chat model response, and `ChatModelFrames`, to create and consume them |
-| `spring-ai-stream-source-adapter` | `SourceAdapter`, to consume a Reactor `Flux` as a stream-source `Source` |
 | `spring-ai-agent-a2a-client` | `A2ARemoteAgent` and `A2ANativeRemoteAgent`, to call a remote A2A (Agent2Agent) agent as a Spring AI agent, under `org.springframework.ai.agent.a2a.client` |
 | `spring-ai-agent-a2a-server` | `AgentExecutorAdapter` and `ConvertingAgent`, to expose a Spring AI agent as a remote-callable A2A agent, under `org.springframework.ai.agent.a2a.server` |
-| `spring-ai-agent-a2a-test-support` | `InProcessClientTransport`, an in-memory A2A client transport, and `ExpectingClient`, for the A2A client and server tests |
-| `integration-tests` | The main use cases end to end, see [Integration tests](#integration-tests) |
 
 ## Building
 
