@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -34,10 +35,12 @@ import org.a2aproject.sdk.client.ClientEvent;
 import org.a2aproject.sdk.client.TaskEvent;
 import org.a2aproject.sdk.client.TaskUpdateEvent;
 import org.a2aproject.sdk.client.config.ClientConfig;
+import org.a2aproject.sdk.server.agentexecution.RequestContext;
 import org.a2aproject.sdk.server.events.InMemoryQueueManager;
 import org.a2aproject.sdk.server.events.MainEventBus;
 import org.a2aproject.sdk.server.events.MainEventBusProcessor;
 import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
+import org.a2aproject.sdk.server.tasks.AgentEmitter;
 import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
 import org.a2aproject.sdk.spec.AgentCapabilities;
@@ -45,6 +48,7 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.CancelTaskParams;
+import org.a2aproject.sdk.spec.InternalError;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.MessageSendConfiguration;
@@ -153,6 +157,53 @@ class AgentExecutorAdapterTests {
 			.clientConfig(new ClientConfig.Builder().setStreaming(clientStreaming).build())
 			.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler))
 			.build();
+	}
+
+	@Test
+	void interruptingTheExecutorThread() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch interrupted = new CountDownLatch(1);
+		Agent<List<Part<?>>, List<Artifact>> blockingAgent = CustomAgentBuilder.builder((parts, ctx) -> {
+			started.countDown();
+			try {
+				Thread.sleep(60_000);
+			}
+			catch (InterruptedException e) {
+				interrupted.countDown();
+				throw new RuntimeException(e);
+			}
+			return List.of();
+		}).build();
+		AgentExecutorAdapter adapter = new AgentExecutorAdapter(blockingAgent);
+		Message message = Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build();
+		RequestContext context = new RequestContext.Builder()
+			.setParams(MessageSendParams.builder().message(message).build())
+			.setTaskId("taskId")
+			.setContextId("contextId")
+			.build();
+		InMemoryQueueManager queueManager = new InMemoryQueueManager(new InMemoryTaskStore(), new MainEventBus());
+		AgentEmitter emitter = new AgentEmitter(context, queueManager.createOrTap("taskId"));
+		AtomicReference<Throwable> thrown = new AtomicReference<>();
+		AtomicBoolean interruptFlag = new AtomicBoolean();
+
+		Thread thread = new Thread(() -> {
+			try {
+				adapter.execute(context, emitter);
+			}
+			catch (Throwable ex) {
+				thrown.set(ex);
+				interruptFlag.set(Thread.currentThread().isInterrupted());
+			}
+		});
+		thread.start();
+		assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+		thread.interrupt();
+		thread.join(10_000);
+
+		assertThat(thread.isAlive()).isFalse();
+		assertThat(thrown.get()).isInstanceOf(InternalError.class).hasMessageContaining("taskId");
+		assertThat(interruptFlag).isTrue();
+		assertThat(interrupted.await(10, TimeUnit.SECONDS)).describedAs("agent was interrupted").isTrue();
 	}
 
 	@Nested
@@ -431,19 +482,24 @@ class AgentExecutorAdapterTests {
 				Thread t = new Thread(() -> {
 					try {
 						AtomicReference<String> taskId = new AtomicReference<>();
+						// Streaming events are received asynchronously
+						CountDownLatch taskIdReceived = new CountDownLatch(1);
 						client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build(),
 								List.of(new BiConsumer<ClientEvent, AgentCard>() {
 									@Override
 									public void accept(ClientEvent clientEvent, AgentCard agentCard) {
 										if (clientEvent instanceof TaskEvent te) {
 											taskId.set(te.getTask().id());
+											taskIdReceived.countDown();
 										}
 										else if (clientEvent instanceof TaskUpdateEvent tue) {
 											taskId.set(tue.getTask().id());
+											taskIdReceived.countDown();
 										}
 									}
 								}), null, null);
 						assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+						assertThat(taskIdReceived.await(10, TimeUnit.SECONDS)).isTrue();
 
 						var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
 

@@ -37,11 +37,9 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentEvent;
-import org.springframework.ai.agent.AgentLifecycleEvent.AgentStartedEvent;
 import org.springframework.ai.agent.AgentRun;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
-import org.springframework.ai.agent.RunEvent.RunFailedEvent;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.RunIdentification;
 import org.springframework.util.Assert;
@@ -104,21 +102,18 @@ public class AgentExecutorAdapter implements AgentExecutor {
 	}
 
 	private void runAndTranslate(String taskId, AgentEmitter emitter, Supplier<AgentRun<List<Artifact>>> start) {
-		var run = start.get();
-		try {
+		try (AgentRun<List<Artifact>> run = start.get()) {
 			Assert.isNull(this.activeRuns.put(taskId, run), "AgentRun should not exist for this task: " + taskId);
-			translateAgentRunEvents(run, emitter, taskId);
-		}
-		catch (IOException ioe) {
-			throw new InternalError(ioe.getMessage());
-		}
-		finally {
-			this.activeRuns.remove(taskId, run);
+			try {
+				translateAgentRunEvents(run, emitter, taskId);
+			}
+			finally {
+				this.activeRuns.remove(taskId, run);
+			}
 		}
 	}
 
-	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, AgentEmitter emitter, String taskId)
-			throws IOException {
+	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, AgentEmitter emitter, String taskId) {
 		Source<AgentEvent> events = run.events();
 		try {
 			while (events.receiveNext()) {
@@ -132,31 +127,40 @@ public class AgentExecutorAdapter implements AgentExecutor {
 					emitter.requiresInput(
 							Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
 				}
-				else if (e instanceof RunFailedEvent rfe) {
-					logger.warn("Wrapped agent failed for run {}. Failing A2A task.", run.getRunId(), rfe.error());
-					emitter.fail();
-				}
-				else if (e instanceof AgentStartedEvent) {
-					emitter.startWork();
-				}
+				// Nothing else is emitted: execute() already started the work, and the
+				// SDK would return an update racing with cancel() as its result
 			}
 		}
-		catch (InterruptedException e) {
-			// Given the way this class handles cancel support, an InterruptedException
-			// never reaches here during the cancel action.
-			// The events source gets closed upstream.
-			return;
+		catch (InterruptedException ex) {
+			// The A2A executor thread was interrupted, not by cancel(), which closes
+			// the stream. The run is cancelled when closed, and the SDK reports the error
+			Thread.currentThread().interrupt();
+			throw new InternalError("Interrupted while running task " + taskId);
 		}
-		catch (RuntimeException other) {
-			// Swallowed for now b/c handled as an event
-			// throw other;
+		catch (IOException ex) {
+			throw new InternalError(ex.getMessage());
+		}
+		catch (A2AError ex) {
+			// Typically thrown by the emitter, and reported by the SDK
+			throw ex;
+		}
+		catch (RuntimeException ex) {
+			// cancel() removes the run before closing it, and reports the cancellation
+			if (this.activeRuns.get(taskId) != run) {
+				return;
+			}
+			// The failure of the run, thrown after its RunFailedEvent if any, so failures
+			// without a RunFailedEvent also fail the task
+			logger.warn("Wrapped agent failed for run {}. Failing A2A task.", run.getRunId(), ex);
+			emitter.fail();
 		}
 	}
 
 	@Override
 	public void cancel(RequestContext context, AgentEmitter emitter) throws A2AError {
-		// No entry means the task has no live run (e.g. it waits for input)
-		AgentRun<?> run = this.activeRuns.get(context.getTaskId());
+		// No entry means the task has no live run (e.g. it waits for input). Removed
+		// first, so that execute() does not report the failure of the cancelled run
+		AgentRun<?> run = this.activeRuns.remove(context.getTaskId());
 		if (run != null) {
 			run.cancel();
 		}

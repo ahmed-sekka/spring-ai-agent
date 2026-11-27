@@ -182,6 +182,13 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * A {@link RunEvent.RunFailedEvent} is followed by the original failure, after
 	 * preceding events have been consumed. An interrupted run is resumed, as a new run,
 	 * with {@link Agent#resumeRun(RunIdentification, Object, boolean)}.
+	 * <p>
+	 * The failure is thrown so that a consumer filtering events does not mistake a
+	 * failure for a success, and because some failures, like errors or failures while
+	 * publishing the terminal event, have no {@link RunEvent.RunFailedEvent}. A consumer
+	 * therefore handles failures where they are thrown, while the
+	 * {@link RunEvent.RunFailedEvent} places the failure among the events, mainly for
+	 * listeners.
 	 */
 	public Source<AgentEvent> events() {
 		return claim("events");
