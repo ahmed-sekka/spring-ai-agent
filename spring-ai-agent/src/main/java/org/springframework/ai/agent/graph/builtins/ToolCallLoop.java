@@ -64,7 +64,7 @@ import org.springframework.util.Assert;
  * </pre>
  * <p>
  * Nested with {@link AgentNodes#subgraph(String, Graph) subgraph(..)}, the graph shares
- * the instructions of the enclosing agent, which describe its whole task: prefer then a
+ * the instructions of the enclosing agent, which describe its whole task: prefer then an
  * input mapper describing the task of the step:
  *
  * <pre class="code">

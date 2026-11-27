@@ -162,7 +162,7 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 - **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and event stream of the outer run.
 - **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation, except its `RunHook`s, since it has no run of its own.
 - **Failure and interruption.** An exception fails the node or tool call of the parent. An interrupt reaches the caller of the top-level agent, and resuming re-enters the subagent.
-- 
+
 ### Integration with `ChatClient`
 
 `AgentTools.asToolCallback(agent)` also lets a plain `ChatClient` run any `Agent<I, O>`.
@@ -233,7 +233,7 @@ Listeners observe a run, always asynchronously and with the event only. Particip
 
 - **`AgentListener<E>`** gives its event type with `Class<E> eventType()`, since lambdas and generic classes do not carry their type argument at runtime, so it is not a functional interface: use `AgentListener.of(eventType, event -> ..)`. An `AgentListener<AgentEvent>` receives every event, custom ones included.
 - **`RunListener`, `AgentLifecycleListener`, `NodeListener`, `ModelListener`, `ConversationListener` and `ToolListener`** route the events of their concern to one no-op default method per event. A class can implement only one of them, so a feature observing several concerns installs one listener per concern.
-- **Dispatch**: each listener is notified on its own thread, in publication order. A slow listener eventually pauses the agent, through backpressure.
+- **Dispatch**: listeners are notified off the agent thread, concurrently with each other, each in publication order: an event is dispatched once all listeners are done with the previous one. A slow listener eventually pauses the agent, through backpressure.
 - **Completion**: listeners are done with the run before `result(..)` returns or throws, and before the consumer of `run(..)` gets the terminal event, and with a subagent before its invocation returns.
 - **Failures and cancellation**: a listener that throws is logged and stays connected. Cancelling a run discards the queued events and interrupts the callbacks in progress.
 

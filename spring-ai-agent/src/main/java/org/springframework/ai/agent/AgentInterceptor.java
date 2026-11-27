@@ -26,8 +26,9 @@ package org.springframework.ai.agent;
  *
  * <p>
  * Interceptors run inline and propagate exceptions to the caller. With model streaming,
- * model and tool callbacks may run on Reactor threads without the caller's thread-local
- * state.
+ * the model and tool call interceptors of the later rounds of a
+ * {@link org.springframework.ai.agent.chatclient.ChatClientAgent ChatClientAgent} may run
+ * on Reactor threads without the caller's thread-local state.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze

@@ -25,9 +25,9 @@ import org.springframework.ai.chat.metadata.Usage;
  * Result of a completed agent invocation, including its conversation and model usage.
  *
  * <p>
- * Messages contain the final conversation, including restored history and any compaction.
- * Use {@link AgentRun#messages()} for messages emitted during execution. For a nested
- * invocation, the conversation is derived according to
+ * Messages contain the final conversation, including the history restored from a session,
+ * as compacted by previous runs. Use {@link AgentRun#messages()} for messages emitted
+ * during execution. For a nested invocation, the conversation is derived according to
  * {@link ExecutionContextPropagation}.
  *
  * <p>
