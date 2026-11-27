@@ -24,8 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import io.spring.streamsource.Source;
-import io.spring.streamsource.task.ActiveSource;
 import io.spring.streamsource.task.Producer;
+import io.spring.streamsource.task.SourceTask;
 import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
@@ -127,13 +127,13 @@ public final class AgentRun<O> implements AutoCloseable {
 	}
 
 	private static Source<AgentEvent> startProducer(Producer<AgentEvent> producer) {
-		ActiveSource<AgentEvent> source;
+		SourceTask<AgentEvent> source;
 		try {
-			source = ActiveSource.fromProducer(producer);
+			source = SourceTask.fromProducer(producer);
 		}
 		catch (IllegalStateException ex) {
 			// No virtual threads before Java 21
-			source = ActiveSource.fromProducer(producer, PlatformThreads.EXECUTOR);
+			source = SourceTask.fromProducer(producer, PlatformThreads.EXECUTOR);
 		}
 		return source.start();
 	}

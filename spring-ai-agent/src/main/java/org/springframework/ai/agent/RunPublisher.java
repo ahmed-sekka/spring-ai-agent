@@ -23,7 +23,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.locks.ReentrantLock;
 
 import io.spring.streamsource.Sink;
-import io.spring.streamsource.task.MultiSink;
+import io.spring.streamsource.task.MultiSinkTask;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
@@ -54,7 +54,7 @@ final class RunPublisher {
 
 	private static final Log logger = LogFactory.getLog(RunPublisher.class);
 
-	private final @Nullable MultiSink<AgentEvent> multiSink;
+	private final @Nullable MultiSinkTask<AgentEvent> multiSink;
 
 	private final @Nullable Sink<AgentEvent> listenersSink;
 
@@ -64,7 +64,7 @@ final class RunPublisher {
 
 	private volatile boolean cancelled;
 
-	private RunPublisher(@Nullable MultiSink<AgentEvent> multiSink, List<ListenerSink> listenerSinks,
+	private RunPublisher(@Nullable MultiSinkTask<AgentEvent> multiSink, List<ListenerSink> listenerSinks,
 			@Nullable Sink<AgentEvent> streamSink) {
 		this.multiSink = multiSink;
 		this.listenersSink = (multiSink != null ? multiSink.start() : null);
@@ -83,13 +83,13 @@ final class RunPublisher {
 		}
 		List<ListenerSink> listenerSinks = listeners.stream().map(ListenerSink::new).toList();
 		List<Sink<AgentEvent>> sinks = List.copyOf(listenerSinks);
-		MultiSink<AgentEvent> multiSink;
+		MultiSinkTask<AgentEvent> multiSink;
 		try {
-			multiSink = MultiSink.of(sinks);
+			multiSink = MultiSinkTask.of(sinks);
 		}
 		catch (IllegalStateException ex) {
 			// No virtual threads before Java 21
-			multiSink = MultiSink.of(sinks, AgentRun.PlatformThreads.EXECUTOR);
+			multiSink = MultiSinkTask.of(sinks, AgentRun.PlatformThreads.EXECUTOR);
 		}
 		return new RunPublisher(multiSink.capacity(DEFAULT_CAPACITY), listenerSinks, streamSink);
 	}
