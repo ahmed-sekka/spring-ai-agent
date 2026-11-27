@@ -40,7 +40,6 @@ import org.a2aproject.sdk.server.events.MainEventBusProcessor;
 import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
-import org.a2aproject.sdk.spec.A2AClientException;
 import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
@@ -76,18 +75,17 @@ import org.springframework.util.Assert;
 import org.springframework.util.ReflectionUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * @author Eric Bottard
  * @author Ilayaperumal Gopinathan
  */
 
-class SimpleAIAgentAgentExecutorTests {
+class AgentExecutorAdapterTests {
 
 	private static ExecutorService executor;
 
-	private SpringAIAgentAgentExecutor agentExecutor;
+	private AgentExecutorAdapter agentExecutor;
 
 	@BeforeAll
 	static void startExecutor() {
@@ -103,7 +101,7 @@ class SimpleAIAgentAgentExecutorTests {
 	 * Test setup method that takes an {@link Agent} we want to expose via A2A, and
 	 * <ul>
 	 * <li>sets up A2A infrastructure</li>
-	 * <li>wraps the agent as an {@link SpringAIAgentAgentExecutor}</li>
+	 * <li>wraps the agent as an {@link AgentExecutorAdapter}</li>
 	 * <li>creates a card describing that server executor</li>
 	 * <li>creates an A2A client that connects to this executor server (using in-process
 	 * transport)</li>
@@ -124,7 +122,7 @@ class SimpleAIAgentAgentExecutorTests {
 					List.of(new AgentInterface(InProcessClientTransportProvider.PROTOCOL, "inprocess://test")))
 			.build();
 
-		this.agentExecutor = new SpringAIAgentAgentExecutor(agent);
+		this.agentExecutor = new AgentExecutorAdapter(agent);
 
 		InMemoryTaskStore taskStore = new InMemoryTaskStore();
 		MainEventBus eventBus = new MainEventBus();
@@ -448,101 +446,6 @@ class SimpleAIAgentAgentExecutorTests {
 				t.join(30_000);
 			}
 			assertThat(failures).isEmpty();
-		}
-
-	}
-
-	@Nested
-	class Cancellation {
-
-		private final CountDownLatch started = new CountDownLatch(1);
-
-		private final CountDownLatch interrupted = new CountDownLatch(1);
-
-		/** An agent that runs until it gets interrupted. */
-		private Agent<List<Part<?>>, List<Artifact>> blockingAgent() {
-			return CustomAgentBuilder.builder((parts, ctx) -> {
-				this.started.countDown();
-				try {
-					Thread.sleep(60_000);
-				}
-				catch (InterruptedException e) {
-					this.interrupted.countDown();
-					throw new RuntimeException(e);
-				}
-				return List.of();
-			}).build();
-		}
-
-		private void cancelRunningAgent(boolean clientStreaming) throws Exception {
-			Client client = clientTalkingTo(blockingAgent(), clientStreaming);
-			AtomicReference<String> taskId = new AtomicReference<>();
-			client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build(),
-					List.of(new BiConsumer<ClientEvent, AgentCard>() {
-						@Override
-						public void accept(ClientEvent clientEvent, AgentCard agentCard) {
-							if (clientEvent instanceof TaskEvent te) {
-								taskId.set(te.getTask().id());
-							}
-							else if (clientEvent instanceof TaskUpdateEvent tue) {
-								taskId.set(tue.getTask().id());
-							}
-						}
-					}), null, null);
-			assertThat(this.started.await(5, TimeUnit.SECONDS)).isTrue();
-
-			var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
-
-			assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
-			assertThat(this.interrupted.await(5, TimeUnit.SECONDS)).describedAs("agent was interrupted").isTrue();
-		}
-
-		@Test
-		void cancellingARunningAgentWithNonStreamingClient() throws Exception {
-			cancelRunningAgent(false);
-		}
-
-		@Test
-		void cancellingARunningAgentWithStreamingClient() throws Exception {
-			cancelRunningAgent(true);
-		}
-
-		@Test
-		void cancellingACompletedTaskIsRejected() throws Exception {
-			Agent<List<Part<?>>, List<Artifact>> agent = CustomAgentBuilder.builder((parts, ctx) -> List.of()).build();
-			Client client = clientTalkingTo(agent, false);
-			String taskId;
-			try (var expectingClient = new ExpectingClient(client)) {
-				expectingClient
-					.expectToReceiveTaskEvent(
-							e -> assertThat(e.getTask().status().state()).isEqualTo(TaskState.TASK_STATE_COMPLETED))
-					.whenWeSend("hello");
-				taskId = expectingClient.getTaskId();
-			}
-
-			assertThatThrownBy(() -> client.cancelTask(CancelTaskParams.builder().id(taskId).build(), null))
-				.isInstanceOf(A2AClientException.class);
-		}
-
-		@Test
-		void cancellingATaskWaitingForInput() throws Exception {
-			Agent<List<Part<?>>, List<Artifact>> agent = CustomAgentBuilder.builder((parts, ctx) -> {
-				throw new InteractionRequiredException(List.of(new TextPart("What's your age again?")), ctx.getRunId(),
-						"");
-			}).build();
-			Client client = clientTalkingTo(agent, false);
-			String taskId;
-			try (var expectingClient = new ExpectingClient(client)) {
-				expectingClient
-					.expectToEventuallyReceiveTaskEvent(
-							e -> assertThat(e.getTask().status().state().isInterrupted()).isTrue())
-					.whenWeSend("hello");
-				taskId = expectingClient.getTaskId();
-			}
-
-			var task = client.cancelTask(CancelTaskParams.builder().id(taskId).build(), null);
-
-			assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
 		}
 
 	}

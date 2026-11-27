@@ -32,9 +32,11 @@ import org.springframework.core.ParameterizedTypeReference;
  * parts of the incoming message are converted to the input of the delegate, and its
  * output is converted to artifacts.
  * <p>
- * Conversions are done with the {@link ConvertingAgentBuilder#inputConverter()} input
- * converter} and the {@link ConvertingAgentBuilder#outputConverter()} output converter of
+ * Conversions are done with the {@link ConvertingAgentBuilder#inputConverter() input
+ * converter} and the {@link ConvertingAgentBuilder#outputConverter() output converter} of
  * the builder, which have simple defaults.
+ * <p>
+ * Resumability of a {@link ConvertingAgent} is currently not supported.
  *
  * @param <I> the input type of the delegate
  * @param <O> the output type of the delegate
@@ -72,6 +74,12 @@ public class ConvertingAgent<I, O> extends AbstractAgent<List<Part<?>>, List<Art
 		I in = this.inputConverter.apply(input, context);
 		O out = this.delegate.result(in, context.getRunId()).output();
 		return this.outputConverter.apply(out, context);
+	}
+
+	// TODO: currently not supported. Update class Javadoc if this evolves
+	@Override
+	protected List<Artifact> resume(ExecutionContext context) {
+		return super.resume(context);
 	}
 
 }

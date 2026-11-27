@@ -199,8 +199,6 @@ public class ExpectingClient implements AutoCloseable {
 
 		@Override
 		public void accept(ClientEvent clientEvent, AgentCard agentCard) {
-			System.out
-				.println(received.get() + " " + clientEvent.getClass().getSimpleName() + " " + pretty(clientEvent));
 			if (received.get() >= ExpectingClient.this.assertionsInOrder.size()) {
 				ExpectingClient.this.error.completeExceptionally(
 						new AssertionError("Ran out of expectations when receiving event number %d: %s"

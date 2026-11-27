@@ -18,7 +18,6 @@ package org.springframework.ai.agent.a2a.server;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
@@ -33,14 +32,14 @@ import org.a2aproject.sdk.spec.InternalError;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.Part;
-import org.a2aproject.sdk.spec.TextPart;
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentEvent;
 import org.springframework.ai.agent.AgentLifecycleEvent.AgentStartedEvent;
 import org.springframework.ai.agent.AgentRun;
+import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.RunEvent.RunCompletedEvent;
 import org.springframework.ai.agent.RunEvent.RunFailedEvent;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
@@ -52,22 +51,27 @@ import org.springframework.util.Assert;
  * message and answering with artifacts. Every call is handled as a task: the A2A
  * {@code contextId} is the sessionId of the run and the task id is its runId, so that a
  * task that asked for input is resumed with the answering message.
+ * <p>
+ * An {@link Agent} that doesn't speak native A2A types can first be wrapped with
+ * {@link ConvertingAgent} before being used by this class.
+ * <p>
+ * Interruption is supported as long as the underlying agent throws an
+ * {@link InteractionRequiredException} whose payload is a {@link List} of {@link Part
+ * parts} (it will be used to construct the A2A message sent back to the client).
  *
  * @author Eric Bottard
  * @author Ilayaperumal Gopinathan
  */
-public class SpringAIAgentAgentExecutor implements AgentExecutor {
+public class AgentExecutorAdapter implements AgentExecutor {
 
-	private static final Log logger = LogFactory.getLog(SpringAIAgentAgentExecutor.class);
+	private static final Logger logger = LoggerFactory.getLogger(AgentExecutorAdapter.class);
 
 	private final Agent<List<Part<?>>, List<Artifact>> delegate;
 
-	// Runs being driven by an execute() call, so that cancel() can stop them. Removing
-	// an entry also claims the right to emit the terminal event of the task, as
-	// execute() and cancel() have distinct emitters.
+	// Runs being driven by an execute() call, so that cancel() can stop them.
 	private final ConcurrentMap<String, AgentRun<?>> activeRuns = new ConcurrentHashMap<>();
 
-	public SpringAIAgentAgentExecutor(Agent<List<Part<?>>, List<Artifact>> delegate) {
+	public AgentExecutorAdapter(Agent<List<Part<?>>, List<Artifact>> delegate) {
 		this.delegate = delegate;
 	}
 
@@ -100,17 +104,16 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 	}
 
 	private void runAndTranslate(String taskId, AgentEmitter emitter, Supplier<AgentRun<List<Artifact>>> start) {
-		try (var run = start.get()) {
-			try {
-				Assert.isNull(this.activeRuns.put(taskId, run), "AgentRun should not exist for this task: " + taskId);
-				translateAgentRunEvents(run, emitter, taskId);
-			}
-			finally {
-				this.activeRuns.remove(taskId, run);
-			}
+		var run = start.get();
+		try {
+			Assert.isNull(this.activeRuns.put(taskId, run), "AgentRun should not exist for this task: " + taskId);
+			translateAgentRunEvents(run, emitter, taskId);
 		}
 		catch (IOException ioe) {
 			throw new InternalError(ioe.getMessage());
+		}
+		finally {
+			this.activeRuns.remove(taskId, run);
 		}
 	}
 
@@ -121,31 +124,20 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 			while (events.receiveNext()) {
 				AgentEvent e = events.next();
 				if (e instanceof RunCompletedEvent ev) {
-					if (!this.activeRuns.remove(taskId, run)) {
-						return; // cancelled meanwhile: cancel() emits the terminal event
-					}
 					((List<Artifact>) ev.output())
 						.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
 					emitter.complete();
 				}
 				else if (e instanceof RunInterruptedEvent rie) {
-					if (!this.activeRuns.remove(taskId, run)) {
-						return;
-					}
 					emitter.requiresInput(
 							Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
 				}
 				else if (e instanceof RunFailedEvent rfe) {
-					if (!this.activeRuns.remove(taskId, run)) {
-						return;
-					}
-					var exceptionMsgAsA2AMsg = Optional.ofNullable(rfe.error().getMessage())
-						.map(s -> Message.builder().role(Role.ROLE_AGENT).parts(new TextPart(s)).build());
-					emitter.fail(exceptionMsgAsA2AMsg.orElse(null));
+					logger.warn("Wrapped agent failed for run {}. Failing A2A task.", run.getRunId(), rfe.error());
+					emitter.fail();
 				}
 				else if (e instanceof AgentStartedEvent) {
-					emitter.startWork(
-							Message.builder().role(Role.ROLE_AGENT).parts(new TextPart("AgentStartedEvent")).build());
+					emitter.startWork();
 				}
 			}
 		}
@@ -154,6 +146,10 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 			// never reaches here during the cancel action.
 			// The events source gets closed upstream.
 			return;
+		}
+		catch (RuntimeException other) {
+			// Swallowed for now b/c handled as an event
+			// throw other;
 		}
 	}
 

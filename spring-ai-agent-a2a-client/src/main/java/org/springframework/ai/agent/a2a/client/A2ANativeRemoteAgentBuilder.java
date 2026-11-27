@@ -22,10 +22,12 @@ import java.util.function.Consumer;
 import org.a2aproject.sdk.client.Client;
 import org.a2aproject.sdk.client.ClientBuilder;
 import org.a2aproject.sdk.client.config.ClientConfig;
+import org.a2aproject.sdk.client.config.ClientConfig.Builder;
 import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransport;
 import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransportConfigBuilder;
 import org.a2aproject.sdk.spec.A2AClientException;
 import org.a2aproject.sdk.spec.AgentCard;
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.agent.AbstractAgentBuilder;
 import org.springframework.util.Assert;
@@ -43,6 +45,9 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 	protected Consumer<ClientBuilder> clientBuilderCustomizer = clientBuilder -> {
 	};
 
+	protected Consumer<ClientConfig.Builder> clientConfigBuilderCustomizer = clientConfigBuilder -> {
+	};
+
 	protected Duration timeout = Duration.ofMinutes(5);
 
 	public A2ANativeRemoteAgentBuilder(AgentCard agentCard) {
@@ -56,22 +61,41 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 		return self();
 	}
 
+	public A2ANativeRemoteAgentBuilder configureClientConfig(
+			Consumer<ClientConfig.Builder> clientConfigBuilderCustomizer) {
+		Assert.notNull(clientConfigBuilderCustomizer, "clientConfigBuilderCustomizer must not be null");
+		this.clientConfigBuilderCustomizer = clientConfigBuilderCustomizer;
+		return self();
+	}
+
 	public A2ANativeRemoteAgentBuilder timeout(Duration timeout) {
 		Assert.notNull(timeout, "timeout must not be null");
 		this.timeout = timeout;
 		return self();
 	}
 
-	A2ANativeRemoteAgent build() {
+	@Override
+	protected @Nullable String getName() {
+		return this.agentCard.name();
+	}
+
+	@Override
+	protected @Nullable String getDescription() {
+		return this.agentCard.description();
+	}
+
+	public A2ANativeRemoteAgent build() {
 		try {
 			ClientBuilder clientBuilder = Client.builder(this.agentCard)
 				// By default, add JSONRPC
 				.withTransport(JSONRPCTransport.class, new JSONRPCTransportConfigBuilder());
 			this.clientBuilderCustomizer.accept(clientBuilder);
-			Client streamingClient = clientBuilder.clientConfig(new ClientConfig.Builder().setStreaming(true).build())
-				.build();
-			Client nonStreamingClient = clientBuilder
-				.clientConfig(new ClientConfig.Builder().setStreaming(false).build())
+
+			Builder clientConfigBuilder = new Builder();
+			this.clientConfigBuilderCustomizer.accept(clientConfigBuilder);
+
+			Client streamingClient = clientBuilder.clientConfig(clientConfigBuilder.setStreaming(true).build()).build();
+			Client nonStreamingClient = clientBuilder.clientConfig(clientConfigBuilder.setStreaming(false).build())
 				.build();
 			return new A2ANativeRemoteAgent(this, streamingClient, nonStreamingClient);
 		}

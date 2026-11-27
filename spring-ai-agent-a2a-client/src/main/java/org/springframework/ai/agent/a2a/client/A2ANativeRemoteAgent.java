@@ -89,7 +89,7 @@ import org.springframework.util.Assert;
  * @author Ilayaperumal Gopinathan
  * @author Eric Bottard
  */
-public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Artifact>> {
+public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Artifact>> implements AutoCloseable {
 
 	private static final ParameterizedTypeReference<List<Part<?>>> PARTS = new ParameterizedTypeReference<>() {
 	};
@@ -117,16 +117,6 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 	}
 
 	@Override
-	public @Nullable String getName() {
-		return this.streamingClient.getExtendedAgentCard(null, null).name();
-	}
-
-	@Override
-	public @Nullable String getDescription() {
-		return this.streamingClient.getExtendedAgentCard(null, null).description();
-	}
-
-	@Override
 	protected List<Artifact> execute(List<Part<?>> parts, ExecutionContext context) {
 		return sendMessage(parts, null, context);
 	}
@@ -143,7 +133,7 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 
 	/**
 	 * Exposes resume logic accepting parts as a protected method, so that other classes
-	 * (like {@link A2ARemoteAgent} can interpret the resume value as they see fit and
+	 * (like {@link A2ARemoteAgent}) can interpret the resume value as they see fit and
 	 * <em>then</em> call this with parts.
 	 */
 	protected List<Artifact> resumeWithParts(List<Part<?>> answer, ExecutionContext context) {
@@ -242,6 +232,12 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 			.map(TextPart.class::cast)
 			.map(TextPart::text)
 			.collect(Collectors.joining());
+	}
+
+	@Override
+	public void close() {
+		this.streamingClient.close();
+		this.nonStreamingClient.close();
 	}
 
 	/**
