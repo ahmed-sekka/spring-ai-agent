@@ -43,6 +43,7 @@ import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.tasks.AgentEmitter;
 import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
+import org.a2aproject.sdk.spec.A2AClientException;
 import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
@@ -54,6 +55,8 @@ import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.MessageSendConfiguration;
 import org.a2aproject.sdk.spec.MessageSendParams;
 import org.a2aproject.sdk.spec.Part;
+import org.a2aproject.sdk.spec.TaskNotCancelableError;
+import org.a2aproject.sdk.spec.TaskQueryParams;
 import org.a2aproject.sdk.spec.TaskState;
 import org.a2aproject.sdk.spec.TextPart;
 import org.junit.jupiter.api.AfterAll;
@@ -157,6 +160,29 @@ class AgentExecutorAdapterTests {
 			.clientConfig(new ClientConfig.Builder().setStreaming(clientStreaming).build())
 			.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler))
 			.build();
+	}
+
+	/**
+	 * Cancel the task and wait until it is canceled. The result of the cancellation is
+	 * not checked: the SDK distributes events asynchronously and returns the first event
+	 * a cancellation receives, which may be a working status emitted before it.
+	 */
+	private static void cancelAndAwaitCanceled(Client client, String taskId) throws Exception {
+		try {
+			client.cancelTask(CancelTaskParams.builder().id(taskId).build(), null);
+		}
+		catch (A2AClientException ex) {
+			if (!(ex.getCause() instanceof TaskNotCancelableError)) {
+				throw ex;
+			}
+		}
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		TaskState state = client.getTask(new TaskQueryParams(taskId), null).status().state();
+		while (state != TaskState.TASK_STATE_CANCELED && System.nanoTime() < deadline) {
+			Thread.sleep(10);
+			state = client.getTask(new TaskQueryParams(taskId), null).status().state();
+		}
+		assertThat(state).isEqualTo(TaskState.TASK_STATE_CANCELED);
 	}
 
 	@Test
@@ -305,9 +331,8 @@ class AgentExecutorAdapterTests {
 							}
 						}), null, null);
 						assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
-						var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
+						cancelAndAwaitCanceled(client, taskId.get());
 
-						assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
 						assertThat(interrupted.await(10, TimeUnit.SECONDS)).describedAs("agent was interrupted")
 							.isTrue();
 					}
@@ -501,9 +526,8 @@ class AgentExecutorAdapterTests {
 						assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
 						assertThat(taskIdReceived.await(10, TimeUnit.SECONDS)).isTrue();
 
-						var task = client.cancelTask(CancelTaskParams.builder().id(taskId.get()).build(), null);
+						cancelAndAwaitCanceled(client, taskId.get());
 
-						assertThat(task.status().state()).isEqualTo(TaskState.TASK_STATE_CANCELED);
 						assertThat(interrupted.await(10, TimeUnit.SECONDS)).describedAs("agent was interrupted")
 							.isTrue();
 					}

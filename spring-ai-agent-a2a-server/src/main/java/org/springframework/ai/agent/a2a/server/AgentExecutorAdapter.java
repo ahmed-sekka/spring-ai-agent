@@ -32,6 +32,7 @@ import org.a2aproject.sdk.spec.InternalError;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.Part;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,7 +68,7 @@ public class AgentExecutorAdapter implements AgentExecutor {
 	private final Agent<List<Part<?>>, List<Artifact>> delegate;
 
 	// Runs being driven by an execute() call, so that cancel() can stop them.
-	private final ConcurrentMap<String, AgentRun<?>> activeRuns = new ConcurrentHashMap<>();
+	private final ConcurrentMap<String, ActiveRun> activeRuns = new ConcurrentHashMap<>();
 
 	public AgentExecutorAdapter(Agent<List<Part<?>>, List<Artifact>> delegate) {
 		this.delegate = delegate;
@@ -102,23 +103,26 @@ public class AgentExecutorAdapter implements AgentExecutor {
 	}
 
 	private void runAndTranslate(String taskId, AgentEmitter emitter, Supplier<AgentRun<List<Artifact>>> start) {
+		// Registered before starting the run, so that cancel() cannot miss it
+		ActiveRun active = new ActiveRun();
+		Assert.isNull(this.activeRuns.putIfAbsent(taskId, active),
+				"AgentRun should not exist for this task: " + taskId);
 		try (AgentRun<List<Artifact>> run = start.get()) {
-			Assert.isNull(this.activeRuns.put(taskId, run), "AgentRun should not exist for this task: " + taskId);
-			try {
-				translateAgentRunEvents(run, emitter, taskId);
-			}
-			finally {
-				this.activeRuns.remove(taskId, run);
-			}
+			active.attach(run);
+			translateAgentRunEvents(run, active, emitter, taskId);
+		}
+		finally {
+			this.activeRuns.remove(taskId, active);
 		}
 	}
 
-	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, AgentEmitter emitter, String taskId) {
+	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, ActiveRun active, AgentEmitter emitter,
+			String taskId) {
 		Source<AgentEvent> events = run.events();
 		try {
 			while (events.receiveNext()) {
 				AgentEvent e = events.next();
-				if (isCancelled(run, taskId)) {
+				if (active.isCancelled()) {
 					// cancel() reports the cancellation, and the events published before
 					// it are no longer relevant
 					return;
@@ -150,7 +154,7 @@ public class AgentExecutorAdapter implements AgentExecutor {
 			throw ex;
 		}
 		catch (RuntimeException ex) {
-			if (isCancelled(run, taskId)) {
+			if (active.isCancelled()) {
 				// The cancellation of the run, reported by cancel()
 				return;
 			}
@@ -161,20 +165,44 @@ public class AgentExecutorAdapter implements AgentExecutor {
 		}
 	}
 
-	// cancel() removes the run before cancelling it
-	private boolean isCancelled(AgentRun<?> run, String taskId) {
-		return this.activeRuns.get(taskId) != run;
-	}
-
 	@Override
 	public void cancel(RequestContext context, AgentEmitter emitter) throws A2AError {
-		// No entry means the task has no live run (e.g. it waits for input). Removed
-		// first, so that execute() stops translating the events of the cancelled run
-		AgentRun<?> run = this.activeRuns.remove(context.getTaskId());
-		if (run != null) {
-			run.cancel();
+		// No entry means the task has no live run (e.g. it waits for input)
+		ActiveRun active = this.activeRuns.remove(context.getTaskId());
+		if (active != null) {
+			active.cancel();
 		}
 		emitter.cancel();
+	}
+
+	/**
+	 * A run driven by an {@code execute()} call, which may be cancelled before it starts.
+	 */
+	private static final class ActiveRun {
+
+		private @Nullable AgentRun<?> run;
+
+		private boolean cancelled;
+
+		synchronized void attach(AgentRun<?> run) {
+			this.run = run;
+			if (this.cancelled) {
+				run.cancel();
+			}
+		}
+
+		// Stops the translation of the events of the run, and cancels it
+		synchronized void cancel() {
+			this.cancelled = true;
+			if (this.run != null) {
+				this.run.cancel();
+			}
+		}
+
+		synchronized boolean isCancelled() {
+			return this.cancelled;
+		}
+
 	}
 
 }
