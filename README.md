@@ -151,6 +151,9 @@ The `ToolCallLoop` graph can then be replaced by your own `Graph`, mixing model 
 | `spring-ai-agent-session` | `SessionFeature`, to keep conversations in a spring-ai-session `SessionService` |
 | `spring-ai-chat-model-frame` | `ChatModelFrame`, the typed frames of a streamed chat model response, and `ChatModelFrames`, to create and consume them |
 | `spring-ai-stream-source-adapter` | `SourceAdapter`, to consume a Reactor `Flux` as a stream-source `Source` |
+| `spring-ai-agent-a2a-client` | `A2ARemoteAgent` and `A2ANativeRemoteAgent`, to call a remote A2A (Agent2Agent) agent as a Spring AI agent, under `org.springframework.ai.agent.a2a.client` |
+| `spring-ai-agent-a2a-server` | `AgentExecutorAdapter` and `ConvertingAgent`, to expose a Spring AI agent as a remote-callable A2A agent, under `org.springframework.ai.agent.a2a.server` |
+| `spring-ai-agent-a2a-test-support` | `InProcessClientTransport`, an in-memory A2A client transport, and `ExpectingClient`, for the A2A client and server tests |
 | `integration-tests` | The main use cases end to end, see [Integration tests](#integration-tests) |
 
 ## Building
