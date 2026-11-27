@@ -101,8 +101,8 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 
 	private void runAndTranslate(String taskId, AgentEmitter emitter, Supplier<AgentRun<List<Artifact>>> start) {
 		try (var run = start.get()) {
-			this.activeRuns.put(taskId, run);
 			try {
+				Assert.isNull(this.activeRuns.put(taskId, run), "AgentRun should not exist for this task: " + taskId);
 				translateAgentRunEvents(run, emitter, taskId);
 			}
 			finally {
@@ -112,66 +112,59 @@ public class SpringAIAgentAgentExecutor implements AgentExecutor {
 		catch (IOException ioe) {
 			throw new InternalError(ioe.getMessage());
 		}
-		catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			throw new RuntimeException(e);
-		}
 	}
 
 	private void translateAgentRunEvents(AgentRun<List<Artifact>> run, AgentEmitter emitter, String taskId)
-			throws IOException, InterruptedException {
+			throws IOException {
 		Source<AgentEvent> events = run.events();
-		while (events.receiveNext()) {
-			AgentEvent e = events.next();
-			if (e instanceof RunCompletedEvent ev) {
-				if (!this.activeRuns.remove(taskId, run)) {
-					return; // cancelled meanwhile: cancel() emits the terminal event
+		try {
+			while (events.receiveNext()) {
+				AgentEvent e = events.next();
+				if (e instanceof RunCompletedEvent ev) {
+					if (!this.activeRuns.remove(taskId, run)) {
+						return; // cancelled meanwhile: cancel() emits the terminal event
+					}
+					((List<Artifact>) ev.output())
+						.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
+					emitter.complete();
 				}
-				((List<Artifact>) ev.output())
-					.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
-				emitter.complete();
-			}
-			else if (e instanceof RunInterruptedEvent rie) {
-				if (!this.activeRuns.remove(taskId, run)) {
-					return;
+				else if (e instanceof RunInterruptedEvent rie) {
+					if (!this.activeRuns.remove(taskId, run)) {
+						return;
+					}
+					emitter.requiresInput(
+							Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
 				}
-				emitter.requiresInput(
-						Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
-			}
-			else if (e instanceof RunFailedEvent rfe) {
-				if (!this.activeRuns.remove(taskId, run)) {
-					return;
+				else if (e instanceof RunFailedEvent rfe) {
+					if (!this.activeRuns.remove(taskId, run)) {
+						return;
+					}
+					var exceptionMsgAsA2AMsg = Optional.ofNullable(rfe.error().getMessage())
+						.map(s -> Message.builder().role(Role.ROLE_AGENT).parts(new TextPart(s)).build());
+					emitter.fail(exceptionMsgAsA2AMsg.orElse(null));
 				}
-				var exceptionMsgAsA2AMsg = Optional.ofNullable(rfe.error().getMessage())
-					.map(s -> Message.builder().role(Role.ROLE_AGENT).parts(new TextPart(s)).build());
-				emitter.fail(exceptionMsgAsA2AMsg.orElse(null));
+				else if (e instanceof AgentStartedEvent) {
+					emitter.startWork(
+							Message.builder().role(Role.ROLE_AGENT).parts(new TextPart("AgentStartedEvent")).build());
+				}
 			}
-			else if (e instanceof AgentStartedEvent) {
-				emitter.startWork(
-						Message.builder().role(Role.ROLE_AGENT).parts(new TextPart("AgentStartedEvent")).build());
-			}
+		}
+		catch (InterruptedException e) {
+			// Given the way this class handles cancel support, an InterruptedException
+			// never reaches here during the cancel action.
+			// The events source gets closed upstream.
+			return;
 		}
 	}
 
 	@Override
 	public void cancel(RequestContext context, AgentEmitter emitter) throws A2AError {
 		// No entry means the task has no live run (e.g. it waits for input)
-		@SuppressWarnings("resource")
-		AgentRun<?> run = this.activeRuns.remove(context.getTaskId());
+		AgentRun<?> run = this.activeRuns.get(context.getTaskId());
 		if (run != null) {
-			try {
-				run.cancel();
-			}
-			catch (RuntimeException ex) {
-				// The task is still reported as cancelled, as the client asked for it
-				logger.warn("Failed to cancel the run of task " + context.getTaskId(), ex);
-			}
+			run.cancel();
 		}
 		emitter.cancel();
-	}
-
-	int activeRunCount() {
-		return this.activeRuns.size();
 	}
 
 }
