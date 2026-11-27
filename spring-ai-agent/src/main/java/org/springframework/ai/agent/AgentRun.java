@@ -76,6 +76,13 @@ public final class AgentRun<O> implements AutoCloseable {
 
 	private volatile @Nullable Outcome outcome;
 
+	// The thread running the agent, guarded by this, so that cancel() interrupts it only
+	// while it runs
+	private @Nullable Thread producerThread;
+
+	// Whether the run was cancelled, possibly before the agent started, guarded by this
+	private boolean cancelled;
+
 	private AgentRun(RunIdentification runId, boolean modelStreaming,
 			Function<AgentRun<O>, Source<AgentEvent>> events) {
 		this.runId = runId;
@@ -106,23 +113,37 @@ public final class AgentRun<O> implements AutoCloseable {
 
 	private Producer<AgentEvent> producer(ExecutionPipeline pipeline, boolean modelStreaming, Body<O> body) {
 		return streamSink -> {
-			ExecutionPipeline runPipeline = pipeline.forRun(streamSink);
-			Throwable failure = null;
-			// Recorded before the stream completes, which publishes it to the consumer
-			try {
-				this.outcome = new Completed<>(body.execute(runPipeline, modelStreaming));
-			}
-			catch (InteractionRequiredException ex) {
-				// Already published as a RunInterruptedEvent
-				this.outcome = new Failed(ex);
-			}
-			catch (Throwable ex) {
-				failure = ex;
-				if (ex instanceof RunException runException) {
-					this.outcome = new Failed(runException);
+			synchronized (this) {
+				this.producerThread = Thread.currentThread();
+				if (this.cancelled) {
+					// Cancelled before starting: the agent stops at its first publication
+					this.producerThread.interrupt();
 				}
 			}
-			runPipeline.endRun(failure);
+			try {
+				ExecutionPipeline runPipeline = pipeline.forRun(streamSink);
+				Throwable failure = null;
+				// Recorded before the completion of the stream reaches the consumer
+				try {
+					this.outcome = new Completed<>(body.execute(runPipeline, modelStreaming));
+				}
+				catch (InteractionRequiredException ex) {
+					// Already published as a RunInterruptedEvent
+					this.outcome = new Failed(ex);
+				}
+				catch (Throwable ex) {
+					failure = ex;
+					if (ex instanceof RunException runException) {
+						this.outcome = new Failed(runException);
+					}
+				}
+				runPipeline.endRun(failure);
+			}
+			finally {
+				synchronized (this) {
+					this.producerThread = null;
+				}
+			}
 		};
 	}
 
@@ -280,23 +301,35 @@ public final class AgentRun<O> implements AutoCloseable {
 	}
 
 	/**
-	 * Cancel the run explicitly: interrupt the agent if it is still running, wait for it
-	 * to stop, and discard unread events, so the stream must not be consumed afterwards.
+	 * Request the cancellation of the run: interrupt the agent if it is still running, or
+	 * as soon as it starts, without waiting for it to stop. Cancellation is cooperative,
+	 * so an agent ignoring interrupts keeps running until it returns on its own. The
+	 * stream of the run then ends with the cancellation, after the events published
+	 * before, which releases a consumer blocked on another thread.
 	 * <p>
 	 * Can be called from any thread, several times, and does not claim the run.
 	 * @see #close()
 	 */
-	public void cancel() {
-		this.events.close();
+	public synchronized void cancel() {
+		this.cancelled = true;
+		if (this.producerThread != null) {
+			this.producerThread.interrupt();
+		}
 	}
 
 	/**
-	 * Release the run at the end of try-with-resources, equivalent to {@link #cancel()},
-	 * which is the method to call for cancelling the run explicitly.
+	 * Release the run at the end of try-with-resources: {@link #cancel() cancel} it, wait
+	 * for the agent to stop, and discard unread events, so the stream must not be
+	 * consumed afterwards. Unlike {@code cancel()}, to be called by the consumer, as the
+	 * stream must not be closed while a receive is in progress on another thread.
+	 * <p>
+	 * If the calling thread is interrupted, return without waiting for the agent to stop,
+	 * with the interrupt status set.
 	 */
 	@Override
 	public void close() {
 		cancel();
+		this.events.close();
 	}
 
 	private synchronized Source<AgentEvent> claim(String view) {

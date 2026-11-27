@@ -118,6 +118,11 @@ public class AgentExecutorAdapter implements AgentExecutor {
 		try {
 			while (events.receiveNext()) {
 				AgentEvent e = events.next();
+				if (isCancelled(run, taskId)) {
+					// cancel() reports the cancellation, and the events published before
+					// it are no longer relevant
+					return;
+				}
 				if (e instanceof RunCompletedEvent ev) {
 					((List<Artifact>) ev.output())
 						.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
@@ -132,8 +137,8 @@ public class AgentExecutorAdapter implements AgentExecutor {
 			}
 		}
 		catch (InterruptedException ex) {
-			// The A2A executor thread was interrupted, not by cancel(), which closes
-			// the stream. The run is cancelled when closed, and the SDK reports the error
+			// The A2A executor thread was interrupted, for example on shutdown: the run
+			// is cancelled when closed, and the SDK reports the error
 			Thread.currentThread().interrupt();
 			throw new InternalError("Interrupted while running task " + taskId);
 		}
@@ -145,8 +150,8 @@ public class AgentExecutorAdapter implements AgentExecutor {
 			throw ex;
 		}
 		catch (RuntimeException ex) {
-			// cancel() removes the run before closing it, and reports the cancellation
-			if (this.activeRuns.get(taskId) != run) {
+			if (isCancelled(run, taskId)) {
+				// The cancellation of the run, reported by cancel()
 				return;
 			}
 			// The failure of the run, thrown after its RunFailedEvent if any, so failures
@@ -156,10 +161,15 @@ public class AgentExecutorAdapter implements AgentExecutor {
 		}
 	}
 
+	// cancel() removes the run before cancelling it
+	private boolean isCancelled(AgentRun<?> run, String taskId) {
+		return this.activeRuns.get(taskId) != run;
+	}
+
 	@Override
 	public void cancel(RequestContext context, AgentEmitter emitter) throws A2AError {
 		// No entry means the task has no live run (e.g. it waits for input). Removed
-		// first, so that execute() does not report the failure of the cancelled run
+		// first, so that execute() stops translating the events of the cancelled run
 		AgentRun<?> run = this.activeRuns.remove(context.getTaskId());
 		if (run != null) {
 			run.cancel();

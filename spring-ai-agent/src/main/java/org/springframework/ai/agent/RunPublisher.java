@@ -151,7 +151,8 @@ final class RunPublisher {
 			}
 			else {
 				if (AgentRun.isCancellation(failure)) {
-					// The run was cancelled, so nobody waits for the outcome
+					// Restore the interrupt status, which the agent may have cleared,
+					// so that the code running the producer notices the cancellation
 					Thread.currentThread().interrupt();
 				}
 				this.streamSink.completeExceptionally(failure);

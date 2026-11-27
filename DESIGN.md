@@ -221,11 +221,11 @@ Hooks get the `ExecutionContext`, which they can change, like setting an attribu
 
 A run, or a resumption, invokes the `onRunStart` hooks, sets the attributes of the agent builder, which can derive from the ones set by the hooks, publishes the `RunStartedEvent`, runs the agent, then invokes the `onRunCompletion` hooks and publishes the `RunCompletedEvent`. Each agent invocation, subagents included, does the same with `AgentLifecycleHook`s and `Agent*Event`s.
 
-A run ends with exactly one terminal event:
+A run ends with at most one terminal event, none when it is cancelled or fails with an `Error`:
 
 - **Failure**: a `RuntimeException` is wrapped in a `RunException`, unless it is already one of this run, the `onRunFailure` hooks run, then the `RunFailedEvent` is published. An `InteractionRequiredException` thrown by a hook is a failure, not an interruption.
 - **Interruption**: an `InteractionRequiredException` thrown by the agent runs the `onRunInterruption` hooks, publishes the `RunInterruptedEvent` and is thrown as is, through each enclosing agent.
-- **Cancellation**: a cancelled run publishes no `RunFailedEvent`, since nobody would receive it. An `Error` propagates without hooks nor events.
+- **Cancellation**: a cancelled run publishes no `RunFailedEvent`, since its listeners are cancelled, and its consumer receives the cancellation as the failure of the stream. An `Error` propagates without hooks nor events.
 
 ### Listeners
 
@@ -279,7 +279,11 @@ try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 - **Views**: an `AgentRun` has a single consumer, which picks `events()`, `messages()`, `output()` or `result()`. The first call claims the run, another one then throws.
 - **End of the stream**: after a `RunCompletedEvent` or a `RunInterruptedEvent`, which is not a failure. A failed run throws its failure after the `RunFailedEvent`. `output()`, `result()` and `messages()` throw the original exception instances, the `InteractionRequiredException` keeping its payload.
 - **Backpressure**: events go through a bounded queue, so a consumer that stops reading eventually pauses the agent.
-- **Cancellation**: `AgentRun#cancel()` cancels the run explicitly, and `close()`, which releases it at the end of try-with-resources, does the same. Cancelling interrupts the agent thread and the listener callbacks in progress, waits for the agent to stop, and discards the unread events, so the stream must not be consumed afterwards. Cancellation is cooperative, see the [cancellation notes of stream-source](https://github.com/spring-projects-experimental/stream-source/blob/main/CANCELLATION.md). An agent handling results on other threads, like the callbacks of a client, hands them over to the agent thread, for example through a stream-source `Exchange`, so that their handling stops with it.
+- **Cancellation**: `AgentRun#cancel()` requests the cancellation of the run, from any thread: it interrupts the agent thread, and in turn the listener callbacks in progress, without waiting for the agent to stop.
+  The stream then ends with the cancellation, after the events published before, which releases a consumer blocked on another thread.
+  `close()`, which releases the run at the end of try-with-resources, cancels it, waits for the agent to stop, and discards the unread events, so the stream must not be consumed afterwards.
+  It is called by the consumer, since stream-source does not support closing a `Source` while a receive is in progress.
+  Cancellation is cooperative, see the [cancellation notes of stream-source](https://github.com/spring-projects-experimental/stream-source/blob/main/CANCELLATION.md). An agent handling results on other threads, like the callbacks of a client, hands them over to the agent thread, for example through a stream-source `Exchange`, so that their handling stops with it.
 
 ## Model streaming
 

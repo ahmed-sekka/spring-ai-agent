@@ -414,8 +414,105 @@ class AgentRunTests {
 		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 		run.cancel();
 
-		assertThatExceptionOfType(RunException.class).isThrownBy(events::receiveNext)
-			.withCauseInstanceOf(RunCancellationException.class);
+		// The events published before the cancellation are not discarded
+		assertThatExceptionOfType(RunException.class).isThrownBy(() -> {
+			while (events.receiveNext()) {
+				events.next();
+			}
+		}).withCauseInstanceOf(RunCancellationException.class);
+	}
+
+	@Test
+	void cancelDoesNotWaitForAnAgentIgnoringInterrupts() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicBoolean interrupted = new AtomicBoolean();
+		Node<String, String> stubborn = Node.builder("stubborn")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action(input -> {
+				started.countDown();
+				while (release.getCount() > 0) {
+					if (Thread.interrupted()) {
+						interrupted.set(true);
+					}
+					Thread.onSpinWait();
+				}
+				return input;
+			})
+			.build();
+		Graph<String, String> graph = Graph.builder()
+			.inputType(String.class)
+			.outputType(String.class)
+			.build(g -> g.edge(g.start, stubborn).edge(stubborn, g.end));
+		Agent<String, String> agent = GraphAgent.builder(graph).build();
+
+		try (AgentRun<String> run = agent.run("go")) {
+			assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+			assertTimeoutPreemptively(Duration.ofSeconds(5), run::cancel);
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+			while (!interrupted.get() && System.nanoTime() < deadline) {
+				Thread.onSpinWait();
+			}
+			assertThat(interrupted).describedAs("agent was interrupted").isTrue();
+			release.countDown();
+		}
+	}
+
+	@Test
+	void cancellingFromAnotherThreadReleasesABlockedConsumer() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		Node<String, String> slow = Node.builder("slow")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action(input -> {
+				started.countDown();
+				try {
+					Thread.sleep(60_000);
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+				return input;
+			})
+			.build();
+		Graph<String, String> graph = Graph.builder()
+			.inputType(String.class)
+			.outputType(String.class)
+			.build(g -> g.edge(g.start, slow).edge(slow, g.end));
+		Agent<String, String> agent = GraphAgent.builder(graph).build();
+		List<AgentEvent> received = new CopyOnWriteArrayList<>();
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+
+		try (AgentRun<String> run = agent.run("go")) {
+			Source<AgentEvent> events = run.events();
+			Thread consumer = new Thread(() -> {
+				try {
+					while (events.receiveNext()) {
+						received.add(events.next());
+					}
+				}
+				catch (Throwable ex) {
+					failure.set(ex);
+				}
+			});
+			consumer.start();
+			assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+			// Cancel once the consumer is blocked waiting for the next event
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+			while (consumer.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+				Thread.onSpinWait();
+			}
+			assertThat(consumer.getState()).isEqualTo(Thread.State.WAITING);
+
+			run.cancel();
+			consumer.join(5_000);
+
+			assertThat(consumer.isAlive()).isFalse();
+			assertThat(received).hasAtLeastOneElementOfType(NodeStartedEvent.class);
+			assertThat(failure.get()).isInstanceOf(RunException.class)
+				.hasCauseInstanceOf(RunCancellationException.class);
+		}
 	}
 
 	@Test
