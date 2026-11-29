@@ -24,7 +24,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -80,21 +79,22 @@ public final class ParallelExecution {
 
 	/**
 	 * Run the given branches concurrently until the policy selects some of them, cancel
-	 * the other ones, and return the outputs of the selected branches in declaration
-	 * order, once every started branch ended.
+	 * the other ones, and return one output per branch, in declaration order,
+	 * {@code null} for the branches not selected, once every started branch ended.
 	 * @param context the parent of the branch contexts
 	 * @param name the name of the execution, prefixing the names of the branch contexts
 	 * @param branches the branches, with unique names
 	 * @param policy selects the branches, and decides when to stop waiting for the other
 	 * ones
 	 * @param propagation derives the branch conversations, not delegating
-	 * @return the outputs of the selected branches, in declaration order
+	 * @return the outputs of the branches, in declaration order, {@code null} for the
+	 * branches not selected
 	 * @throws IllegalArgumentException if the branch names are not unique, or the
 	 * propagation is delegating
 	 * @throws IllegalStateException if a resume state is pending on {@code context}, if
 	 * the policy cannot be satisfied, or misbehaves
 	 */
-	public static <T> List<T> execute(ExecutionContext context, String name,
+	public static <T> List<@Nullable T> execute(ExecutionContext context, String name,
 			List<? extends Branch<? extends T>> branches, SelectionPolicy<T> policy,
 			ExecutionContextPropagation propagation) {
 		return new Execution<T>(context, name, branches, policy, propagation).run();
@@ -182,13 +182,13 @@ public final class ParallelExecution {
 		 * @throws RunCancellationException if the calling thread was interrupted, the
 		 * interrupt flag being set again
 		 */
-		List<T> run() {
+		List<@Nullable T> run() {
 			try {
 				if (Thread.interrupted()) {
 					throw new InterruptedException();
 				}
 				this.deadline = (this.timeout != null) ? System.nanoTime() + this.timeout.toNanos() : null;
-				List<T> outputs = select(isTimedOut());
+				List<@Nullable T> outputs = select(isTimedOut());
 				if (outputs != null) {
 					return outputs;
 				}
@@ -291,7 +291,7 @@ public final class ParallelExecution {
 		 * Consult the policy, returning null while it is waiting, which it cannot do once
 		 * its timeout elapsed.
 		 */
-		private @Nullable List<T> select(boolean timedOut) {
+		private @Nullable List<@Nullable T> select(boolean timedOut) {
 			Selection selection = this.policy.select(this.statesView, timedOut);
 			if (selection instanceof Selection.Selected selected) {
 				return outputs(selected.indices());
@@ -312,17 +312,18 @@ public final class ParallelExecution {
 		}
 
 		/**
-		 * Return the outputs of the branches at the given indices, in declaration order.
+		 * Return one output per branch, in declaration order, {@code null} for the
+		 * branches not at the given indices.
 		 */
-		private List<T> outputs(List<Integer> indices) {
-			List<T> outputs = new ArrayList<>(indices.size());
-			for (int index : new TreeSet<>(indices)) {
+		private List<@Nullable T> outputs(List<Integer> indices) {
+			List<@Nullable T> outputs = new ArrayList<>(Collections.<@Nullable T>nCopies(this.states.size(), null));
+			for (int index : indices) {
 				Assert.state(index >= 0 && index < this.states.size() && this.states.get(index).succeeded(),
 						() -> "The selection policy of parallel execution '" + this.name + "' selected branch " + index
 								+ ", which did not succeed");
-				outputs.add(this.states.get(index).output());
+				outputs.set(index, this.states.get(index).output());
 			}
-			return outputs;
+			return Collections.<@Nullable T>unmodifiableList(outputs);
 		}
 
 		/**

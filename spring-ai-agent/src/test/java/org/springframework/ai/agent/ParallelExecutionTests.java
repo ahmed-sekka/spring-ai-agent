@@ -207,11 +207,10 @@ class ParallelExecutionTests {
 					return "fast";
 				}));
 
-		String output = ParallelExecution
-			.execute(this.context, "race", branches, SelectionPolicy.first(), ExecutionContextPropagation.FORKED)
-			.get(0);
+		List<String> outputs = ParallelExecution.execute(this.context, "race", branches, SelectionPolicy.first(),
+				ExecutionContextPropagation.FORKED);
 
-		assertThat(output).isEqualTo("fast");
+		assertThat(outputs).containsExactly(null, null, "fast");
 		assertThat(this.interrupted).containsExactlyInAnyOrder("slow1", "slow2");
 		assertThat(this.ended).containsExactlyInAnyOrder("slow1", "slow2");
 	}
@@ -227,9 +226,9 @@ class ParallelExecutionTests {
 			return "winner";
 		}));
 
-		assertThat(ParallelExecution
-			.execute(this.context, "race", branches, SelectionPolicy.first(), ExecutionContextPropagation.FORKED)
-			.get(0)).isEqualTo("winner");
+		assertThat(ParallelExecution.execute(this.context, "race", branches, SelectionPolicy.first(),
+				ExecutionContextPropagation.FORKED))
+			.containsExactly(null, "winner");
 	}
 
 	@Test
@@ -284,7 +283,7 @@ class ParallelExecutionTests {
 
 		assertThat(ParallelExecution.execute(this.context, "firstTwo", branches, SelectionPolicy.first(2),
 				ExecutionContextPropagation.FORKED))
-			.containsExactly("second", "third");
+			.containsExactly(null, "second", "third");
 		assertThat(this.interrupted).containsExactly("slow");
 		assertThat(this.ended).containsExactly("slow");
 	}
@@ -366,7 +365,7 @@ class ParallelExecutionTests {
 
 		assertThat(ParallelExecution.execute(this.context, "queued", branches,
 				policy.withTimeout(Duration.ofSeconds(1)), ExecutionContextPropagation.FORKED))
-			.containsExactly("fast");
+			.containsExactly("fast", null);
 	}
 
 	@Test
@@ -404,7 +403,7 @@ class ParallelExecutionTests {
 
 		assertThat(ParallelExecution.execute(this.context, "bestEffort", branches,
 				SelectionPolicy.succeededWithin(Duration.ofMillis(200)), ExecutionContextPropagation.FORKED))
-			.containsExactly("fast");
+			.containsExactly("fast", null);
 		assertThat(this.interrupted).containsExactly("slow");
 		assertThat(this.ended).containsExactly("slow");
 	}
@@ -432,7 +431,7 @@ class ParallelExecutionTests {
 
 		assertThat(
 				ParallelExecution.execute(this.context, "custom", branches, policy, ExecutionContextPropagation.FORKED))
-			.containsExactly("b");
+			.containsExactly(null, "b", null);
 		assertThat(consultations).containsExactly("a-1,b-1,c-1", "a0,b-1,c-1", "a0,b1,c-1");
 		assertThat(this.interrupted).containsExactly("c");
 	}

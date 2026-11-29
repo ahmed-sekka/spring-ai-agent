@@ -19,9 +19,12 @@ package org.springframework.ai.agent.graph.builtins;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.ExecutionContext;
@@ -227,7 +230,8 @@ public final class AgentNodes {
 		}
 		ParameterizedTypeReference<List<O>> listType = ParameterizedTypeReference
 			.forType(ResolvableType.forClassWithGenerics(List.class, ResolvableType.forType(outputType)).getType());
-		return parallel(name, nodes, policy, propagation, outputs -> outputs, listType);
+		return parallel(name, nodes, policy, propagation, outputs -> outputs.stream().filter(Objects::nonNull).toList(),
+				listType);
 	}
 
 	/**
@@ -237,7 +241,7 @@ public final class AgentNodes {
 	 * {@code Class} output type.
 	 */
 	public static <I, O, R> Node<I, R> parallel(String name, List<? extends Node<I, ? extends O>> nodes,
-			SelectionPolicy<O> policy, Function<List<O>, ? extends R> combiner, Class<R> outputType) {
+			SelectionPolicy<O> policy, Function<List<@Nullable O>, ? extends R> combiner, Class<R> outputType) {
 		return parallel(name, nodes, policy, ExecutionContextPropagation.FORKED, combiner,
 				ParameterizedTypeReference.forType(outputType));
 	}
@@ -248,7 +252,7 @@ public final class AgentNodes {
 	 * with {@link ExecutionContextPropagation#FORKED forked} conversations.
 	 */
 	public static <I, O, R> Node<I, R> parallel(String name, List<? extends Node<I, ? extends O>> nodes,
-			SelectionPolicy<O> policy, Function<List<O>, ? extends R> combiner,
+			SelectionPolicy<O> policy, Function<List<@Nullable O>, ? extends R> combiner,
 			ParameterizedTypeReference<R> outputType) {
 		return parallel(name, nodes, policy, ExecutionContextPropagation.FORKED, combiner, outputType);
 	}
@@ -256,38 +260,42 @@ public final class AgentNodes {
 	/**
 	 * Create a node executing the given nodes concurrently with its input, until the
 	 * given policy selects some of them, then combining the outputs of the selected ones,
-	 * in declaration order, like a majority vote, or a plan made of the outputs of nodes
-	 * of different types. See
+	 * like a majority vote, or a plan made of the outputs of nodes of different types.
+	 * The combiner receives one output per node, in declaration order, {@code null} for
+	 * the nodes not selected, so that the output of a given node is at its index. See
 	 * {@link #parallel(String, List, SelectionPolicy, ExecutionContextPropagation)}.
 	 * @param name the name of the node, prefixing the names of the branch contexts
 	 * @param nodes the nodes, with unique names
 	 * @param policy selects the nodes, and decides when to stop waiting for the other
 	 * ones
 	 * @param propagation derives the conversation of each branch
-	 * @param combiner combines the outputs of the selected nodes, in declaration order
+	 * @param combiner combines the outputs of the nodes, in declaration order,
+	 * {@code null} for the nodes not selected
 	 * @param outputType the combined output type, to restore it on resume
 	 * @throws IllegalArgumentException if there are no nodes, or if their names are not
 	 * unique
 	 */
 	public static <I, O, R> Node<I, R> parallel(String name, List<? extends Node<I, ? extends O>> nodes,
-			SelectionPolicy<O> policy, ExecutionContextPropagation propagation, Function<List<O>, ? extends R> combiner,
-			ParameterizedTypeReference<R> outputType) {
+			SelectionPolicy<O> policy, ExecutionContextPropagation propagation,
+			Function<List<@Nullable O>, ? extends R> combiner, ParameterizedTypeReference<R> outputType) {
 		Assert.notEmpty(nodes, () -> "Parallel node '" + name + "' requires at least one node");
 		Set<String> names = new HashSet<>();
 		List<Function<I, Branch<O>>> branches = new ArrayList<>(nodes.size());
+		for (Node<I, ? extends O> node : nodes) {
+			Assert.isTrue(names.add(node.getName()), () -> "Parallel node '" + name + "' has several nodes named '"
+					+ node.getName() + "': the names of the nodes of a parallel node must be unique");
+			// Rather than executing the node directly, walk a graph made of it only, so
+			// that, like any node of a graph, it goes through the node interceptors,
+			// publishes its node events and counts against the iteration budget
+			GraphWalker<I, ? extends O> walker = new GraphWalker<>(Graph.sequence(node).build());
+			branches.add(input -> new Branch<>(node.getName(), context -> walker.walk(input, context)));
+		}
 		Node.Builder<I, R> builder = builder(name).inputType(nodes.get(0).getInputType())
 			.outputType(outputType)
 			.action((input, ctx) -> combiner.apply(ParallelExecution.execute(ctx, name,
 					branches.stream().map(branch -> branch.apply(input)).toList(), policy, propagation)));
-		for (Node<I, ? extends O> node : nodes) {
-			Assert.isTrue(names.add(node.getName()), () -> "Parallel node '" + name + "' has several nodes named '"
-					+ node.getName() + "': the names of the nodes of a parallel node must be unique");
-			// Shared by the executions, since a walker is stateless
-			GraphWalker<I, ? extends O> walker = new GraphWalker<>(Graph.sequence(node).build());
-			branches.add(input -> new Branch<>(node.getName(), context -> walker.walk(input, context)));
-			// Like a subgraph, requires the contexts its nodes need
-			builder.requireContext(node.getContextType());
-		}
+		// Like a subgraph, requires the contexts its nodes need
+		nodes.forEach(node -> builder.requireContext(node.getContextType()));
 		return builder.build();
 	}
 

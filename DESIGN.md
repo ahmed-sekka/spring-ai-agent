@@ -125,11 +125,14 @@ A graph has a single cursor, so parallel steps are run by a **composite node**, 
 Node<String, List<Review>> reviews = AgentNodes.parallel("reviews", List.of(security, perf, style),
     SelectionPolicy.all());
 // Race: the first successful output wins, the other branches are cancelled
-Node<String, Answer> fastest = AgentNodes.parallel("fastest", List.of(modelA, modelB),
-    SelectionPolicy.first(), answers -> answers.get(0), Answer.class);
+Node<String, List<Answer>> fastest = AgentNodes.parallel("fastest", List.of(modelA, modelB),
+    SelectionPolicy.first());
 // Quorum: the outputs of the branches that succeeded within 30 seconds, at least 2
 Node<String, List<Answer>> answers = AgentNodes.parallel("answers", List.of(modelA, modelB, modelC),
     SelectionPolicy.atLeast(2, Duration.ofSeconds(30)));
+// Combiner: the outputs of nodes of different types, at the index of their node
+Node<String, Trip> trip = AgentNodes.parallel("trip", List.<Node<String, ?>>of(flights, hotels),
+    SelectionPolicy.all(), outputs -> new Trip((Flight) outputs.get(0), (Hotel) outputs.get(1)), Trip.class);
 ```
 
 - **Selection.** A `SelectionPolicy` decides which branches to select, and when to stop waiting for the other ones, which are then cancelled.
@@ -139,6 +142,7 @@ Node<String, List<Answer>> answers = AgentNodes.parallel("answers", List.of(mode
   `withTimeout(timeout)` gives any policy a timeout: a policy still waiting once it elapsed cannot be satisfied.
 - **Outputs.** Without a combiner, a parallel node returns the selected outputs in declaration order, its nodes having the same output type.
   A combiner turns them into the output of the node, like a majority vote, or a plan made of the outputs of nodes of different types, with the output type restoring it on resume.
+  It receives one output per node, in declaration order, `null` for the nodes not selected, so that the output of a given node is at its index.
 - **Contexts.** Each branch runs on its own thread, virtual on Java 21+, and on a nested context named `name[branch]`, like `reviews[security]/`. Its conversation is `FORKED` by default, or `ISOLATED`, and never merged back: branches join through their outputs only, so `DELEGATED` is rejected.
 - **Nodes.** Each branch walks a graph made of its node only, so the node goes through the `NodeInterceptor`s, publishes its `Node*Event`s and counts against `GraphWalker.MAX_ITERATIONS`. Branch nodes must be thread-safe.
 - **Failure.** Branches not selected are cancelled by interrupting their threads, and the node returns or throws once they all ended, even after a timeout, so no branch event follows the last event of the node. With `SelectionPolicy.all()`, the first failure is thrown as is, while `first()` and the other policies ignore failures as long as enough branches may succeed. An `InteractionRequiredException` is thrown at once, whatever the policy.

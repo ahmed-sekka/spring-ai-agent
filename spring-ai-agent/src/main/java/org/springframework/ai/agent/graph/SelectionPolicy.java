@@ -35,10 +35,18 @@ import org.springframework.util.Assert;
  * parallel nodes}.
  *
  * <p>
- * Built-in policies select all results, the first successful or matching results, or the
- * successful results, at least a given number. Any policy can be given a timeout with
- * {@link #withTimeout(Duration)}. Once a decision is made, remaining branches are
- * cancelled. Selected results are returned in declaration order after all branches end.
+ * Built-in policies select:
+ * <ul>
+ * <li>{@link #all() all the branches}, once they all succeeded,</li>
+ * <li>{@link #first(int) the first branches to succeed},</li>
+ * <li>{@link #firstMatching(int, Predicate) the first branches to succeed with a matching
+ * output},</li>
+ * <li>{@link #atLeast(int) the branches that succeeded}, once they all completed, at
+ * least a given number of them.</li>
+ * </ul>
+ * Any policy can be given a timeout with {@link #withTimeout(Duration)}. Once a decision
+ * is made, remaining branches are cancelled. The outputs are returned in declaration
+ * order, {@code null} for the branches not selected, after all branches end.
  *
  * @param <T> the output type of the branches
  * @author Eric Bottard
@@ -52,8 +60,8 @@ public interface SelectionPolicy<T> {
 	 * Return the maximum time to wait from the start of the branches, after which the
 	 * policy is consulted a last time, with branches not completed, or {@code null}, the
 	 * default, to wait without limit, see {@link #withTimeout(Duration)}. Branch
-	 * completions recorded after the timeout are ignored. The execution returns once the
-	 * cancelled branches ended, which may be later.
+	 * completions recorded after the timeout are ignored. Since the execution returns
+	 * only once the cancelled branches end, it may return later than the timeout.
 	 */
 	default @Nullable Duration getTimeout() {
 		return null;

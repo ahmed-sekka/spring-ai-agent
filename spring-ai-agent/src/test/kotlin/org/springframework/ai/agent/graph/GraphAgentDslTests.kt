@@ -100,7 +100,7 @@ class GraphAgentDslTests {
 		assertThatIllegalStateException().isThrownBy {
 			graphAgent<String, String> {
 				val echo = node<String, String>("echo") { it }
-				start then parallel("race", SelectionPolicy.first(), ask, echo) { it.first() } then end
+				start then parallel("race", SelectionPolicy.first(), ask, echo) { it.filterNotNull().first() } then end
 			}
 		}.withMessageContaining("[race]")
 	}
@@ -112,7 +112,7 @@ class GraphAgentDslTests {
 			val no = node<String, String>("no") { "no" }
 			val alsoYes = node<String, String>("alsoYes") { "yes" }
 			val vote = parallel("vote", SelectionPolicy.all(), yes, no, alsoYes) { votes ->
-				votes.groupingBy { it }.eachCount().maxBy { it.value }.key
+				votes.filterNotNull().groupingBy { it }.eachCount().maxBy { it.value }.key
 			}
 			val atLeastTwo = parallel("atLeastTwo", SelectionPolicy.first(2), yes, no, alsoYes,
 					propagation = ExecutionContextPropagation.ISOLATED)

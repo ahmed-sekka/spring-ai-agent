@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -196,6 +197,36 @@ class ParallelNodeTests {
 	}
 
 	@Test
+	void parallelCombinesOneOutputPerNodeWithNullForTheNodesNotSelected() {
+		Node<String, String> a = AgentNodes.builder("a")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action((input, ctx) -> "a")
+			.build();
+		Node<String, String> failing = AgentNodes.builder("failing")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action((input, ctx) -> {
+				throw new IllegalStateException("model outage");
+			})
+			.build();
+		Node<String, String> c = AgentNodes.builder("c")
+			.inputType(String.class)
+			.outputType(String.class)
+			.action((input, ctx) -> "c")
+			.build();
+		Node<String, String> combined = AgentNodes.parallel("combined", List.of(a, failing, c),
+				SelectionPolicy.atLeast(1), String::valueOf, String.class);
+		Node<String, List<String>> selected = AgentNodes.parallel("selected", List.of(a, failing, c),
+				SelectionPolicy.atLeast(1));
+
+		assertThat(GraphAgent.builder(Graph.sequence(combined).build()).build().result("input").output())
+			.isEqualTo("[a, null, c]");
+		assertThat(GraphAgent.builder(Graph.sequence(selected).build()).build().result("input").output())
+			.containsExactly("a", "c");
+	}
+
+	@Test
 	void firstFailsOnceAllTheNodesFailed() {
 		Node<String, String> failing = AgentNodes.builder("failing")
 			.inputType(String.class)
@@ -262,7 +293,7 @@ class ParallelNodeTests {
 		List<AgentEvent> listened = new CopyOnWriteArrayList<>();
 		Node<String, String> fastest = AgentNodes.parallel("fastest",
 				List.of(ask("modelA", "slow"), ask("modelB", "fast")), SelectionPolicy.first(),
-				outputs -> outputs.get(0), String.class);
+				outputs -> outputs.stream().filter(Objects::nonNull).findFirst().orElseThrow(), String.class);
 		Agent<String, String> agent = ModelGraphAgent.builder(Graph.sequence(fastest).build(), chatModel)
 			.listener(AgentListener.of(AgentEvent.class, listened::add))
 			.build();

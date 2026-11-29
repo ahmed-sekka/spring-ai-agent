@@ -198,8 +198,10 @@ abstract class AbstractGraphAgentDsl<I : Any, O : Any, C : ExecutionContext, B :
 
 	/**
 	 * Create a node executing [nodes] concurrently until [policy] selects some of them,
-	 * and combining the outputs of the selected nodes, in declaration order, like in
+	 * and combining the outputs of the selected nodes, like in
 	 * `parallel("vote", SelectionPolicy.all(), a, b, c) { votes -> majority(votes) }`.
+	 * The combiner receives one output per node, in declaration order, `null` for the
+	 * nodes not selected.
 	 * @param T the input type of the nodes
 	 * @param O the output type of the nodes, possibly a supertype of theirs
 	 * @param R the combined output type, possibly generic
@@ -207,7 +209,7 @@ abstract class AbstractGraphAgentDsl<I : Any, O : Any, C : ExecutionContext, B :
 	 */
 	inline fun <T : Any, O : Any, reified R : Any> parallel(name: String, policy: SelectionPolicy<O>,
 			vararg nodes: Node<T, out O>, propagation: ExecutionContextPropagation = ExecutionContextPropagation.FORKED,
-			noinline combiner: (List<O>) -> R): Node<T, R> =
+			noinline combiner: (List<O?>) -> R): Node<T, R> =
 		AgentNodes.parallel(name, nodes.toList(), policy, propagation, combiner,
 				object : ParameterizedTypeReference<R>() {})
 
