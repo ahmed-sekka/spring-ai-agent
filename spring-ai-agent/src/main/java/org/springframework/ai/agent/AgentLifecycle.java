@@ -16,6 +16,7 @@
 
 package org.springframework.ai.agent;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -117,12 +118,18 @@ public final class AgentLifecycle {
 	 * @return the result of the agent, made of its output and of the conversation and
 	 * usage of its nested context
 	 * @throws InteractionRequiredException if the agent requires a human interaction
-	 * @throws IllegalStateException if the factory does not create the context of a
-	 * subagent, with a parent and a conversation of its own
+	 * @throws IllegalStateException if the pipeline has {@link RunHook run hooks}, which
+	 * are only invoked for the top-level agent of a run, or if the factory does not
+	 * create the context of a subagent, with a parent and a conversation of its own
 	 */
 	public static <O> AgentRunResult<O> nested(ExecutionPipeline pipeline, ExecutionContextPropagation propagation,
 			Function<ExecutionPipeline, ExecutionContext> contextFactory, @Nullable Object input,
 			Function<ExecutionContext, O> body) {
+		// The own pipeline of the agent has no parent, so only its own run hooks are
+		// found: the context factory inherits the parent ones with a new pipeline
+		List<RunHook> runHooks = pipeline.hooks(RunHook.class);
+		Assert.state(runHooks.isEmpty(), () -> "Run hooks " + runHooks + " are only invoked for the top-level agent "
+				+ "of a run: enable the features installing them on the top-level agent, not on a subagent");
 		return pipeline.withListeners(agentPipeline -> {
 			ExecutionContext context = contextFactory.apply(agentPipeline);
 			ExecutionContext parent = context.getParent();

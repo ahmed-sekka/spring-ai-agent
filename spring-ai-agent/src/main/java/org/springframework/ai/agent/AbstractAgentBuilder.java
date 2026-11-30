@@ -90,8 +90,8 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 	}
 
 	/**
-	 * Enable a feature, applied on top of the features of the outer agent, except its run
-	 * hooks, when running as a subagent.
+	 * Enable a feature, applied on top of the features of the outer agent when running as
+	 * a subagent, in which case it must not install {@link RunHook run hooks}.
 	 */
 	public B enable(Feature feature) {
 		feature.install(this.pipelineBuilder);

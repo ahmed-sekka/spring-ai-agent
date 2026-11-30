@@ -116,7 +116,6 @@ public class A2ARemoteAgentTests {
 			.outputElementType(outputElementType)
 			.configureClient(
 					cb -> cb.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler)))
-			.enable(new CheckpointerFeature())
 			.build();
 
 	}
@@ -176,7 +175,8 @@ public class A2ARemoteAgentTests {
 			.outputType(String.class)
 			.build();
 
-		Agent<String, String> biggerAgent = GraphAgent.builder(biggerGraph).build();
+		// Durability is configured on the top-level agent, not on the embedded one
+		Agent<String, String> biggerAgent = GraphAgent.builder(biggerGraph).enable(new CheckpointerFeature()).build();
 
 		try (var run = biggerAgent.run("hello", RunIdentification.random(), true)) {
 			AgentRunResult<String> result = run.result();

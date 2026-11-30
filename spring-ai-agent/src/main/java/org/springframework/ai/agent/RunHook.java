@@ -20,8 +20,9 @@ package org.springframework.ai.agent;
  * Hook for the lifecycle of a top-level run, with access to its root context.
  *
  * <p>
- * Subagents do not invoke run hooks. Use {@link AgentLifecycleHook} for callbacks on
- * every agent invocation.
+ * Only invoked for the top-level agent: invoking a subagent with run hooks fails with an
+ * {@link IllegalStateException}. Use {@link AgentLifecycleHook} for callbacks on every
+ * agent invocation.
  *
  * <p>
  * For normal completion, runtime failure, or interruption, each hook whose
