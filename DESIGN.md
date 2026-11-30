@@ -14,8 +14,7 @@
   A subagent is *another* agent, with its own model, tools, instructions, features and conversation.
   Both run on a context nested in the one of their parent.
 - **Java and Kotlin.** Kotlin extensions are provided where they bring a real benefit, typically reified type parameters capturing generic types, like `inputType<List<String>>()`.
-- **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through A2A or ACP.
-  This is not implemented yet.
+- **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through A2A.
 - Unified API designed for Virtual Threads, for both synchronous and asynchronous runs, while providing Java 17 compatibility if needed.
 
 ## Agents
@@ -39,13 +38,14 @@ A nested invocation is always synchronous, since it is part of the run of its pa
 | Start | `result(input, runId)` | `run(input, runId)` | `nestedResult(input, parent, name)` |
 | Resume | `resumeResult(runId, value)` | `resumeRun(runId, value)` | `resumeNestedResult(parent, name, value)` |
 
-The framework provides the following kinds of agents to implement agents:
+The framework provides the following kinds of agents:
 
 | Agent | What it runs | Tool loop | Built with |
 | --- | --- | --- | --- |
 | `GraphAgent` | A `Graph` on an `ExecutionContext` | None: no model, tools or instructions | `GraphAgent.builder(graph)` |
 | `ModelGraphAgent` | A `Graph` on a `ModelExecutionContext` | Owned by the graph, like `ToolCallLoop.create()` | `ModelGraphAgent.builder(graph, chatModel or modelAccessor)`, then `.tools(..)`, `.toolCallbacks(..)`, `.instructions(..)` |
 | `ChatClientAgent` | One turn of a `ChatClient` | Owned by the client, with its advisors | `ChatClientAgent.of(chatClient[, outputType])` or `builder(chatClient)` |
+| `A2ARemoteAgent` | A remote A2A agent, its input converted to message parts and its artifacts to its output | Owned by the remote agent | `A2ARemoteAgent.builder(agentCard)`, then `.inputType(..)` and `.outputType(..)`, or converters |
 
 ```java
 Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
@@ -62,9 +62,9 @@ String answer = agent.result("Weather in Paris?").output();
 - A `RunIdentification` has a **session id**, keying the conversation kept by the `SessionFeature`, and a **run id**, keying the checkpoints of the `CheckpointerFeature`.
   Both are generated when not given.
 - **`AbstractAgent<I, O>`** is the base class of the agents.
-- **`ChatClientAgent`** sends the whole conversation followed by its input through the client, appends the input to the conversation once the first model round completes, and appends the reply.
+- **`ChatClientAgent`** sends the whole conversation followed by its input through the client, appends the input to the conversation once the first model round completes, then each tool round and the reply.
   Its instructions are the `defaultSystem` of the client, and no memory advisor should be configured, since the conversation already carries the history.
-  The model and tool calls of the client go through the interceptors of the run and publish their events.
+  The model calls and tool callbacks of the client go through the interceptors of the run and publish their events.
   `promptInput()` makes it take a `Prompt`.
 
 ### Run result
@@ -74,7 +74,7 @@ Besides `runId()` and `output()`:
 
 - **`messages()`** is the main conversation once the run completed, session history included.
   For the messages of the run alone, read `AgentRun#messages()`, the messages appended to the main conversation during the run, or the `MessageEvent`s, which also include the private conversations of subagents.
-- **`usage()`** sums the model calls of the run, subagents included, the ones made before a resume included.
+- **`usage()`** sums the model calls of the run, subagents included, the ones restored from a checkpoint on resume included.
 - **A subagent** gets the run id of its parent, and the messages and usage of its nested context.
 
 ## Execution contexts
@@ -96,7 +96,7 @@ An `AgentLifecycleEvent` carries the path of the context of its agent, so its pa
 
 - A call sends the instructions as a system message, followed by a snapshot of the conversation, calls the model outside of the conversation lock, then appends the request and the reply in a single update.
 - `callStructured(..)` also sends format instructions, not stored either, and keeps the tools available: its `StructuredResponse<T>` holds the converted value, or the tool calls to execute.
-- `executeToolCalls(..)` sends the message of a `ToolExecutionException`, thrown by a failing `@Tool` method or function, to the model as the result of the call, like a `ChatClient` does by default, so the model can recover.
+- `executeToolCalls(..)` returns the message of a `ToolExecutionException` caused by a `RuntimeException`, thrown by a failing `@Tool` method or function, as the result of the call, like a `ChatClient` does by default, so the model can recover.
   Other exceptions, like a tool name unknown to the agent, fail the call.
 - The model is called through a `ModelAccessor`: `SimpleModelAccessor` wraps a `ChatModel`, and a custom one can switch models per call.
 
@@ -147,7 +147,7 @@ A `GraphWalker`, stateless and thread-safe, executes a graph.
 - **Business types**: `ToolCallLoop.builder()` builds the tool call loop for any input and output types, with `inputType(type[, inputMapper])` and `outputType(type)`, `ToolCallLoop.create([outputType])` being shortcuts for a `String` input.
   The `inputMapper` function creates the text of the user message from the input.
   Without it, a `String` input is sent as is and any other input as JSON, the instructions of the agent describing the task.
-  `ModelGraphAgent.builder(ToolCallLoop.builder().inputType(Trip.class).outputType(Forecast.class).build(), chatModel)` builds an `Agent<Trip, Forecast>`.
+  `ModelGraphAgent.builder(ToolCallLoop.builder().inputType(Trip.class).outputType(Forecast.class).build(), chatModel).build()` builds an `Agent<Trip, Forecast>`.
   `ToolCallLoop` also defines the names of its nodes, for interceptors and listeners.
 - **`AgentNodes.subgraph(name, graph)`** walks a fragment of the same agent on a `nested(name)` context, sharing its model, tools, instructions, conversation, attributes and pipeline, with its own storage.
   Its boundaries are the `Node*Event`s of its node.
@@ -191,7 +191,7 @@ Node<String, Trip> trip = AgentNodes.parallel("trip", List.<Node<String, ?>>of(f
   With `SelectionPolicy.all()`, the first failure is thrown as is, while `first()` and the other policies ignore failures as long as enough branches may succeed.
   An `InteractionRequiredException` is thrown at once, whatever the policy.
 - **Durability.** A parallel node is atomic: no checkpoint is saved within its branches, where the `ParallelExecution.BRANCH` attribute is set, so a run resumes by executing it again as a whole.
-  The tools of the completed branches are executed again, a parallel node first in its graph cannot be resumed after an interruption, and at most one branch should interrupt the run.
+  The tools of the completed branches are executed again, a parallel node first in its run cannot be resumed after an interruption, and at most one branch should interrupt the run.
 
 ### Kotlin DSL
 
@@ -225,7 +225,7 @@ A subagent runs on a context nested in the one of its parent, created by its `cr
 ### `ExecutionContext` propagation
 
 An `ExecutionContextPropagation` decides what the conversation of a subagent starts from, and which attributes it overrides.
-The run identification and pipeline always come from the parent, attributes are inherited, and each context has its own storage.
+The run identification comes from the parent, the pipeline and attributes are inherited, and each context has its own storage.
 The model, tools and instructions never are inherited.
 
 | Mode | Conversation of the subagent |
@@ -243,19 +243,19 @@ ExecutionContextPropagation propagation = ExecutionContextPropagation.builder()
 Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 ```
 
-- **The parent is never touched while the subagent runs**: overridden attributes are set on the nested context only, and only `DELEGATED` writes to the parent conversation, on completion.
+- **The parent conversation and attributes are never touched while the subagent runs**: overridden attributes are set on the nested context only, and only `DELEGATED` writes to the parent conversation, on completion.
   The propagation is applied again when a run resumes inside the subagent.
-- **Only the main conversation** goes through the `ConversationInterceptor`s, like the one of the `SessionFeature`: private conversations are neither persisted by the session nor compacted.
-  Their messages are still published as `MessageEvent`s, with `mainConversation()` false, on the path of the subagent, while the exchange appended by `DELEGATED` is published on the path of the parent, and is the only part of the subagent in `AgentRun#messages()`.
+- **Only the main conversation** goes through the `ConversationInterceptor`s and is kept by the `SessionFeature`: private conversations are neither persisted by the session nor compacted.
+  Their messages are still published as `MessageEvent`s, with `mainConversation()` false, on the path of the subagent, while the exchange appended by `DELEGATED` is published on the path of the parent, and is the only part of the subagent that can be in `AgentRun#messages()`.
 - **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and event stream of the outer run.
-- **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation.
+- **Features.** The ones of the subagent apply during its invocation, within the ones of the outer agents.
   A subagent has no run of its own, so invoking one whose features install `RunHook`s, like `SessionFeature` or `CheckpointerFeature`, fails with an `IllegalStateException` instead of silently ignoring them: these features are enabled on the top-level agent.
 - **Failure and interruption.** An exception fails the node or tool call of the parent.
   An interrupt reaches the caller of the top-level agent, and resuming re-enters the subagent.
 
 ### Integration with `ChatClient`
 
-`AgentTools.asToolCallback(agent)` also lets a plain `ChatClient` run any `Agent<I, O>`.
+`AgentTools.asToolCallback(agent)` also lets a plain `ChatClient` run any `Agent<I, O>`, in a run of its own.
 
 ```java
 ChatClient client = ChatClient.builder(chatModel)
@@ -279,10 +279,10 @@ The `.hook(..)`, `.listener(..)` and `.interceptor(..)` builder shortcuts enable
 
 | Feature | Extension points |
 | --- | --- |
-| `SessionFeature` | `RunHook#onRunStart` restores the conversation of the session, and `RunHook#onRunCompletion` appends the messages of the run to it, compacting it if configured |
+| `SessionFeature` | `RunHook#onRunStart` restores the conversation of the session, a `ConversationInterceptor` only allows appending to it, and `RunHook#onRunCompletion` appends the messages of the run to it, compacting it if configured |
 | `CheckpointerFeature` | `RunHook#onRunStart` restores the latest checkpoint, a `NodeInterceptor` saves one after each node, `TurnHook#onTurnProgress` one after each tool round of a `ChatClientAgent`, and `RunHook#onRunCompletion` deletes them |
 
-**Events** are immutable records implementing `AgentEvent`, an open interface, carrying the `path()` of their context, published once with `context.getPipeline().publish(event)`.
+**Events** are immutable records implementing `AgentEvent`, an open interface, carrying a `path()`, typically the one of their context, published once with `context.getPipeline().publish(event)`.
 Each listener interface routes the events of its concern to its methods with `instanceof` checks, so a concern added by another module follows the same pattern without changing the core.
 
 | Events | Published | Listener | Hook | Interceptor |
@@ -317,14 +317,14 @@ They are named `on` + the event published right after them, while `before`/`afte
 ### Lifecycles
 
 A run, or a resumption, invokes the `onRunStart` hooks, sets the attributes of the agent builder, which can derive from the ones set by the hooks, publishes the `RunStartedEvent`, runs the agent, then invokes the `onRunCompletion` hooks and publishes the `RunCompletedEvent`.
-Each agent invocation, subagents included, does the same with `AgentLifecycleHook`s and `Agent*Event`s.
+Each agent invocation, subagents included, does the same with `AgentLifecycleHook`s and `Agent*Event`s, except that the attributes of its builder are already set when its `onAgentStart` hooks are invoked.
 
 A run ends with at most one terminal event, none when it is cancelled or fails with an `Error`:
 
 - **Failure**: a `RuntimeException` is wrapped in a `RunException`, unless it is already one of this run, the `onRunFailure` hooks run, then the `RunFailedEvent` is published.
   An `InteractionRequiredException` thrown by a hook is a failure, not an interruption.
 - **Interruption**: an `InteractionRequiredException` thrown by the agent runs the `onRunInterruption` hooks, publishes the `RunInterruptedEvent` and is thrown as is, through each enclosing agent.
-- **Cancellation**: a cancelled run publishes no `RunFailedEvent`, since its listeners are cancelled, and its consumer receives the cancellation as the failure of the stream.
+- **Cancellation**: a cancelled run invokes the `onRunFailure` hooks but publishes no `RunFailedEvent`, and its consumer receives the cancellation as the failure of the stream.
   An `Error` propagates without hooks nor events.
 
 ### Listeners
@@ -338,7 +338,7 @@ Participating in the run is the job of hooks and interceptors.
   A class can implement only one of them, so a feature observing several concerns installs one listener per concern.
 - **Dispatch**: listeners are notified off the agent thread, concurrently with each other, each in publication order: an event is dispatched once all listeners are done with the previous one.
   A slow listener eventually pauses the agent, through backpressure.
-- **Completion**: listeners are done with the run before `result(..)` returns or throws, and before the consumer of `run(..)` gets the terminal event, and with a subagent before its invocation returns.
+- **Completion**: listeners are done with the run before `result(..)` returns or throws, and before the consumer of `run(..)` gets the terminal event, and the ones of a subagent with it before its invocation returns.
 - **Failures and cancellation**: a listener that throws is logged and stays connected.
   Cancelling a run discards the queued events and interrupts the callbacks in progress.
 
@@ -346,7 +346,7 @@ Participating in the run is the job of hooks and interceptors.
 
 Interceptors wrap an operation: they can change its arguments, proceed zero, one or several times, and change its result.
 They are the seam for durability, retries, fallback models, guardrails or tool approval.
-The events of an operation are published outside of its interceptors, except the `ModelFrameEvent`s, see [Model streaming](#model-streaming).
+The events of an operation are published outside of its interceptors, except the `ModelFrameEvent`s with [model streaming](#model-streaming).
 Since they run inline, unlike listeners, a feature installing both is responsible for the thread safety of their shared state.
 They must be thread-safe, since they run concurrently within [parallel branches](#parallel-execution).
 
@@ -362,7 +362,7 @@ They must be thread-safe, since they run concurrently within [parallel branches]
   A [parallel node](#parallel-execution) is atomic: it is executed again as a whole.
 - **Human in the loop**: `AgentNodes.interrupt(..)`, or a tool throwing an `InteractionRequiredException`, pauses the run with a question.
   `result(..)` throws the exception, and an asynchronous run ends with a `RunInterruptedEvent`.
-  `resumeResult(runId, value)` or `resumeRun(runId, value)` resumes it with the answer, even with an agent built again after a restart.
+  `resumeResult(runId, value)` or `resumeRun(runId, value)` resumes it with the answer, even with an agent built again after a restart, given a durable checkpointer like the `FileCheckpointer`.
   The run resumes from its last checkpoint, executing again the step that interrupted it, without its input, which requires a feature calling `ExecutionPipeline.Builder#resumable()` when installed, like `CheckpointerFeature`, otherwise an `IllegalStateException` is thrown.
   Each agent resuming is invoked with `AbstractAgent#resume(context)` and publishes an `AgentResumedEvent`.
   A subagent resumes when its parent invokes it with `nestedResult(..)` while resuming from the step running it, its input being ignored, or with `resumeNestedResult(..)`, without input and optionally with a value of its own: an agent wrapping another one, like an adapter converting its input and output, uses it to resume the wrapped agent with the resume value converted.
@@ -417,7 +417,7 @@ try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 
 `ModelAccessor#stream(..)` returns a `Source` of `ChatModelFrame`s: the `Delta`s (`TextDelta`, `ReasoningDelta`), then the `Complete`s (`TextComplete`, `ReasoningComplete`, `ToolCallComplete`) of the aggregated response, then an `End`.
 Each content frame is published as a `ModelFrameEvent` as it is received, so a call retried by a `ModelCallInterceptor` publishes its frames again, and a response it changes is not reflected.
-Without model streaming, the complete frames are published as well, so they are available with and without model streaming.
+Without model streaming, the complete frames of the response returned by the interceptors are published once the call completes, so they are available with and without model streaming.
 Deltas are a preview, not taken back if the call fails.
 `ChatModelFrame` and `ChatModelFrames`, in the `spring-ai-chat-model-frame` module, do not depend on the agents.
 
@@ -429,7 +429,7 @@ A `ChatClientAgent` with model streaming streams through `ChatClient#stream`: it
 | | Storage | Attributes |
 |---|---|---|
 | Holds | Data produced by the run, like an intermediate result or a count | Objects given to the run, like a tenant, the authenticated caller, a trace id, a clock or a limit |
-| Visibility | Owned by its context, the data of the whole run being in the root one | Inherited by nested contexts |
+| Visibility | Owned by its context, the root one holding the data shared by the whole run | Inherited by nested contexts |
 | Mutability | Updated at will | Immutable once set on a context, only overridden on a nested one |
 | On resume | Restored from the checkpoint | Not serialized, set again, so they can hold live objects |
 | Set by | The code of the run, typically nodes | Agent builders, features and propagations |
