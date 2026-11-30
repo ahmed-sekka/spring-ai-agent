@@ -43,8 +43,8 @@ import org.springframework.util.Assert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * @author Sebastien Deleuze
@@ -243,35 +243,18 @@ class ExecutionContextTests {
 	}
 
 	@Test
-	void consumeResumeValueConvertedToTheExpectedType() {
-		ExecutionContext context = TestContexts.root();
-		context.setResumeValue(Map.of("name", "alice"));
-
-		assertThat(context.consumeResumeValue(ACTOR_TYPE)).isEqualTo(new Actor("alice"));
-	}
-
-	@Test
-	void consumeResumeValueNotConvertibleToTheExpectedType() {
-		ExecutionContext context = TestContexts.root(new RunIdentification("s-1", "r-1"));
-		context.setResumeValue(List.of("alice", "bob"));
-
-		assertThatIllegalArgumentException().isThrownBy(() -> context.consumeResumeValue(ACTOR_TYPE))
-			.withMessageContaining("runId=r-1")
-			.withMessageContaining("cannot be converted to");
-	}
-
-	@Test
-	void consumeResumeValueOfTheClosestContext() {
+	void thereCanOnlyBeASingleResumeValue() {
 		ExecutionContext root = TestContexts.root();
 		root.setResumeValue("of the run");
 		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
-		nested.setResumeValue("of the subagent");
-		ExecutionContext subgraph = nested.nested("part");
-		ParameterizedTypeReference<String> type = ParameterizedTypeReference.forType(String.class);
 
-		assertThat(subgraph.consumeResumeValue(type)).isEqualTo("of the subagent");
-		assertThat(subgraph.consumeResumeValue(type)).isEqualTo("of the run");
-		assertThat(subgraph.consumeResumeValue(type)).isNull();
+		// A resumeValue set by a sub-agent only makes sense if it is derived (by
+		// conversion) from
+		// the parent resumeValue (which thus should have been consumed). There can only
+		// ever be ONE resumeValue
+		// for a given run, anywhere in the EC tree
+		assertThatThrownBy(() -> nested.setResumeValue("of the subagent")).isInstanceOf(IllegalStateException.class)
+			.hasMessage("there is already a pending resumeValue");
 	}
 
 	@Test

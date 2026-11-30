@@ -225,9 +225,11 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 		ExecutionContext rootContext = createRootContext(runIdentification, runPipeline, modelStreaming);
 		return RunLifecycle.execute(rootContext, input, context -> {
 			// Without input, the run resumes from the state restored by the features
-			Assert.state(input != null || context.hasResumeState(),
+			Assert.state(input != null || (context.hasResumeState() && value != null),
 					() -> "Run " + runIdentification + " has nothing to resume");
-			context.setResumeValue(value);
+			if (context.hasResumeState()) {
+				context.setResumeValue(value);
+			}
 			context.setAttributes(this.attributes);
 		}, context -> executeOrResume(input, context));
 	}

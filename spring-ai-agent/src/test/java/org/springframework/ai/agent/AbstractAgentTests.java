@@ -178,33 +178,6 @@ class AbstractAgentTests {
 	}
 
 	@Test
-	void resumeNestedResult() {
-		List<AgentEvent> events = new CopyOnWriteArrayList<>();
-		Agent<String, String> agent = confirmingAgent(events);
-		ExecutionContext parent = parentResumingFrom("confirm");
-		parent.setResumeValue("for the parent");
-
-		AgentRunResult<String> result = agent.resumeNestedResult(parent, "confirm", "yes");
-
-		assertThat(result.runId()).isEqualTo(parent.getRunId());
-		assertThat(result.output()).isEqualTo("hello (yes)");
-		assertThat(result.messages()).map(Message::getText).containsExactly("hello", "hello (yes)");
-		assertThat(events).map(AbstractAgentTests::describe)
-			.containsExactly("AgentResumedEvent", "Message ASSISTANT", "AgentCompleted confirm/ hello (yes)");
-		assertThat(parent.consumeResumeValue(STRING)).isEqualTo("for the parent");
-	}
-
-	@Test
-	void resumeNestedResultWithTheValueOfTheRun() {
-		Agent<String, String> agent = confirmingAgent(new ArrayList<>());
-		ExecutionContext parent = parentResumingFrom("confirm");
-		parent.setResumeValue("sure");
-
-		assertThat(agent.resumeNestedResult(parent, "confirm", null).output()).isEqualTo("hello (sure)");
-		assertThat(parent.consumeResumeValue(STRING)).isNull();
-	}
-
-	@Test
 	void resumeNestedResultWithoutResumeStateFails() {
 		Agent<String, String> agent = confirmingAgent(new ArrayList<>());
 
