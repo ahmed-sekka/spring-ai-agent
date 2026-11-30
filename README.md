@@ -21,7 +21,7 @@ With Maven, in `pom.xml`:
 </dependencies>
 ```
 
-With Gradle, in `build.gradle.kts`:
+With Gradle, in `build.gradle` or `build.gradle.kts`:
 
 ```kotlin
 dependencies {
