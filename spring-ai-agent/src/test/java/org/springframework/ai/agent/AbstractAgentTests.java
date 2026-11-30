@@ -410,7 +410,8 @@ class AbstractAgentTests {
 		ResumeState subagentState = ResumeState.forLeaf("step",
 				interrupted.getConversation().toSerializedForm(interrupted.getJsonMapper()), Map.of(), null);
 		ExecutionContext parent = TestContexts.root();
-		parent.setResumeState(ResumeState.forNonLeaf(name, List.of(), Map.of(), subagentState, null));
+		parent.setResumeState(ResumeState.forNonLeaf(name, List.of(), Map.of(), subagentState, null,
+				parent.getJsonMapper().nullNode()));
 		assertThat(parent.restoreResumeState(ResumeState.class)).isNotNull();
 		return parent;
 	}
