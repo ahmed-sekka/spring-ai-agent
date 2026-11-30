@@ -390,7 +390,7 @@ class RunLifecycleTests {
 	}
 
 	@Test
-	void runHooksOfNestedAgentsAreNotInvoked() {
+	void subAgentWithRunHooksFailsTheRun() {
 		Node<String, String> work = AgentNodes.builder("work")
 			.inputType(String.class)
 			.outputType(String.class)
@@ -401,10 +401,16 @@ class RunLifecycleTests {
 			.hook(new RecordingHook("outer"))
 			.build();
 
-		assertThat(outer.result("Hi").output()).isEqualTo("Hi");
-		assertThat(this.log).containsExactly("outer:onRunStart", "outer:onAgentStart", "outer:onAgentStart@inner/",
-				"inner:onAgentStart@inner/", "outer:onAgentCompletion:Hi@inner/", "inner:onAgentCompletion:Hi@inner/",
-				"outer:onAgentCompletion:Hi", "outer:onRunCompletion:Hi");
+		Throwable thrown = catchThrowable(() -> outer.result("Hi"));
+
+		assertThat(thrown).isInstanceOf(RunException.class)
+			.cause()
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("Run hooks");
+		// The subagent is rejected before its context is created, so no hook is invoked
+		// for it
+		assertThat(this.log).containsExactly("outer:onRunStart", "outer:onAgentStart", "outer:onAgentFailure",
+				"outer:onRunFailure");
 	}
 
 	@Test

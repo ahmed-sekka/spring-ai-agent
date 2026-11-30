@@ -191,6 +191,23 @@ class AgentLifecycleTests {
 	}
 
 	@Test
+	void runHooksOfASubAgentAreRejected() {
+		RunHook runHook = new RunHook() {
+		};
+		List<String> created = new CopyOnWriteArrayList<>();
+
+		Throwable thrown = catchThrowable(
+				() -> AgentLifecycle.nested(pipeline(runHook), ExecutionContextPropagation.FORKED, pipeline -> {
+					created.add("context");
+					return ExecutionContext.nested(root(), pipeline, "inner", ExecutionContextPropagation.FORKED);
+				}, "Hi", context -> "done"));
+
+		assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining(runHook.toString());
+		assertThat(created).isEmpty();
+		assertThat(this.log).isEmpty();
+	}
+
+	@Test
 	void failureOfTheFactoryPropagatesWithoutHooksNorEvents() {
 		IllegalStateException failure = new IllegalStateException("factory");
 

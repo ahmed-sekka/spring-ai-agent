@@ -55,8 +55,8 @@ import org.springframework.util.Assert;
  * executed again as a whole on resume.
  *
  * <p>
- * Enable exactly one instance on the top-level agent. Enabling this feature only on a
- * subagent has no effect.
+ * Enable exactly one instance on the top-level agent: invoking a subagent with this
+ * feature enabled fails, since its run hooks would not be invoked.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
@@ -153,9 +153,7 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 
 	/**
 	 * Whether this feature started the run of the given context, and so snapshots it,
-	 * which is the case if it is enabled on the top-level agent of the run. A subagent
-	 * with a feature of its own, whose run hooks are never invoked, leaves snapshotting
-	 * to the one of the top-level agent, if any.
+	 * which is the case if it is enabled on the top-level agent of the run.
 	 */
 	private boolean startedRun(ExecutionContext context) {
 		return context.getRoot().getAttribute(ACTIVE) == this;

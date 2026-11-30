@@ -1042,30 +1042,19 @@ class CheckpointerFeatureTests {
 	}
 
 	/**
-	 * The run hooks of a subagent are never invoked, so a {@link CheckpointerFeature}
-	 * enabled on a subagent only neither restores nor saves checkpoints: durability is
-	 * configured on the top-level agent.
+	 * The run hooks of a subagent are never invoked, so a subagent with a
+	 * {@link CheckpointerFeature} is rejected before running: durability is configured on
+	 * the top-level agent.
 	 */
 	@Test
-	void checkpointerOfANestedAgentIsIgnored() {
+	void subAgentWithACheckpointerIsRejected() {
 		AtomicInteger expensiveRuns = new AtomicInteger();
-		AtomicBoolean crash = new AtomicBoolean(true);
 		Node<Integer, Integer> expensive = step("expensive", n -> {
 			expensiveRuns.incrementAndGet();
 			return n * n;
 		});
-		Node<Integer, Integer> flaky = step("flaky", n -> {
-			if (crash.get()) {
-				throw new IllegalStateException("simulated crash inside the subagent");
-			}
-			return n;
-		});
-		Graph<Integer, Integer> nestedGraph = Graph.builder()
-			.inputType(Integer.class)
-			.outputType(Integer.class)
-			.build(g -> g.edge(g.start, expensive).edge(expensive, flaky).edge(flaky, g.end));
 		InMemoryCheckpointer checkpointer = new InMemoryCheckpointer();
-		Agent<Integer, Integer> nestedAgent = GraphAgent.builder(nestedGraph)
+		Agent<Integer, Integer> nestedAgent = GraphAgent.builder(Graph.sequence(expensive).build())
 			.enable(new CheckpointerFeature(checkpointer))
 			.build();
 		Node<Integer, Integer> nested = AgentNodes.subAgent("nested", nestedAgent);
@@ -1076,14 +1065,12 @@ class CheckpointerFeatureTests {
 				.build(g -> g.edge(g.start, nested).edge(nested, g.end)))
 			.build();
 
-		RunException e = assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result(7).output())
-			.withStackTraceContaining("simulated crash inside the subagent")
-			.actual();
-		crash.set(false);
+		RunException e = assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result(7)).actual();
 
+		assertThat(e).cause().isInstanceOf(IllegalStateException.class).hasMessageContaining("CheckpointerFeature");
+
+		assertThat(expensiveRuns).hasValue(0);
 		assertThat(checkpointer.getLatestSnapshot(e.getRunId())).isNull();
-		assertThat(agent.result(7, e.getRunId()).output()).isEqualTo(49);
-		assertThat(expensiveRuns).hasValue(2);
 	}
 
 	/**

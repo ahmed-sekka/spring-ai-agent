@@ -138,8 +138,8 @@ public interface Agent<I, O> {
 	 * <p>
 	 * The invocation shares the parent's run identification, listeners and, for an
 	 * asynchronous run, event stream. Parent features and this agent's features apply,
-	 * except this agent's {@link RunHook run hooks}. Its listeners finish before this
-	 * method returns.
+	 * the latter installing no {@link RunHook run hooks}, which are only invoked for the
+	 * top-level agent. Its listeners finish before this method returns.
 	 * <p>
 	 * The {@code propagation} determines the conversation of the subagent, attribute
 	 * overrides, and messages contributed to the parent on completion.
@@ -154,6 +154,7 @@ public interface Agent<I, O> {
 	 * @param propagation how the nested context is derived from {@code parentContext}
 	 * @return the result of the subagent
 	 * @throws InteractionRequiredException if the agent requires a human interaction
+	 * @throws IllegalStateException if this agent has run hooks
 	 * @see ExecutionContextPropagation
 	 * @see AgentLifecycleHook
 	 */
@@ -177,7 +178,8 @@ public interface Agent<I, O> {
 	 * method of an agent wrapping it.
 	 * @param value the value the subagent is resumed with, or {@code null} for the one of
 	 * the run
-	 * @throws IllegalStateException if the parent context has no pending resume state
+	 * @throws IllegalStateException if the parent context has no pending resume state, or
+	 * if this agent has run hooks
 	 */
 	<R> AgentRunResult<O> resumeNestedResult(ExecutionContext parentContext, String name,
 			ExecutionContextPropagation propagation, @Nullable R value);

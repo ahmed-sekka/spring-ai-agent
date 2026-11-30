@@ -205,7 +205,8 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 - **The parent is never touched while the subagent runs**: overridden attributes are set on the nested context only, and only `DELEGATED` writes to the parent conversation, on completion. The propagation is applied again when a run resumes inside the subagent.
 - **Only the main conversation** goes through the `ConversationInterceptor`s, like the one of the `SessionFeature`: private conversations are neither persisted by the session nor compacted. Their messages are still published as `MessageEvent`s, with `mainConversation()` false, on the path of the subagent, while the exchange appended by `DELEGATED` is published on the path of the parent, and is the only part of the subagent in `AgentRun#messages()`.
 - **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and event stream of the outer run.
-- **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation, except its `RunHook`s, since it has no run of its own.
+- **Features.** The ones of the outer agents apply, and the ones of the subagent on top of them during its invocation.
+  A subagent has no run of its own, so invoking one whose features install `RunHook`s, like `SessionFeature` or `CheckpointerFeature`, fails with an `IllegalStateException` instead of silently ignoring them: these features are enabled on the top-level agent.
 - **Failure and interruption.** An exception fails the node or tool call of the parent. An interrupt reaches the caller of the top-level agent, and resuming re-enters the subagent.
 
 ### Integration with `ChatClient`
