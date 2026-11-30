@@ -134,6 +134,19 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 	}
 
 	@Override
+	public <R> AgentRunResult<O> resumeNestedResult(ExecutionContext parentContext, String name,
+			ExecutionContextPropagation propagation, @Nullable R value) {
+		return AgentLifecycle.nested(this.pipeline, propagation, agentPipeline -> {
+			ExecutionContext context = createNestedContext(parentContext, agentPipeline, name, propagation);
+			Assert.state(context.hasResumeState(), () -> "The context at path '" + parentContext.getPath() + "' of run "
+					+ parentContext.getRunId() + " has no resume state to resume '" + name + "' from");
+			context.setResumeValue(value);
+			context.setAttributes(this.attributes);
+			return context;
+		}, null, this::resume);
+	}
+
+	@Override
 	public <R> AgentRunResult<O> resumeResult(RunIdentification runId, R value) {
 		this.pipeline.assertResumable(runId);
 		return invokeObserved(null, runId, value);

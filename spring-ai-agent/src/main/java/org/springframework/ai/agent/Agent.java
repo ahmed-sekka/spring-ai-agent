@@ -143,6 +143,9 @@ public interface Agent<I, O> {
 	 * <p>
 	 * The {@code propagation} determines the conversation of the subagent, attribute
 	 * overrides, and messages contributed to the parent on completion.
+	 * <p>
+	 * If the parent context has a pending resume state, the subagent resumes from it,
+	 * ignoring the input.
 	 * @param input the agent input
 	 * @param parentContext the context of the outer agent or graph node
 	 * @param name the name of the nested context, appended to the
@@ -164,6 +167,28 @@ public interface Agent<I, O> {
 	 */
 	default AgentRunResult<O> nestedResult(I input, ExecutionContext parentContext, String name) {
 		return nestedResult(input, parentContext, name, ExecutionContextPropagation.DELEGATED);
+	}
+
+	/**
+	 * Variant of
+	 * {@link #nestedResult(Object, ExecutionContext, String, ExecutionContextPropagation)}
+	 * resuming the subagent without input, from the resume state pending on the parent
+	 * context, typically from the {@link AbstractAgent#resume(ExecutionContext) resume}
+	 * method of an agent wrapping it.
+	 * @param value the value the subagent is resumed with, or {@code null} for the one of
+	 * the run
+	 * @throws IllegalStateException if the parent context has no pending resume state
+	 */
+	<R> AgentRunResult<O> resumeNestedResult(ExecutionContext parentContext, String name,
+			ExecutionContextPropagation propagation, @Nullable R value);
+
+	/**
+	 * Variant of
+	 * {@link #resumeNestedResult(ExecutionContext, String, ExecutionContextPropagation, Object)}
+	 * with {@link ExecutionContextPropagation#DELEGATED}.
+	 */
+	default <R> AgentRunResult<O> resumeNestedResult(ExecutionContext parentContext, String name, @Nullable R value) {
+		return resumeNestedResult(parentContext, name, ExecutionContextPropagation.DELEGATED, value);
 	}
 
 	/**

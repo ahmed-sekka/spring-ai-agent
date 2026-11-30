@@ -38,10 +38,12 @@ import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
@@ -62,6 +64,8 @@ class ExecutionContextTests {
 	static final AttributeKey<Integer> LIMIT = AttributeKey.of("limit", Integer.class);
 
 	static final SerializableStorage.Key<Integer> SPENT = SerializableStorage.Key.of("spent", Integer.class);
+
+	static final ParameterizedTypeReference<Actor> ACTOR_TYPE = ParameterizedTypeReference.forType(Actor.class);
 
 	static final Clock FIXED = Clock.fixed(Instant.parse("2026-09-10T12:00:00Z"), ZoneOffset.UTC);
 
@@ -226,6 +230,48 @@ class ExecutionContextTests {
 		assertThatIllegalStateException().isThrownBy(() -> context.restoreResumeState(NodeResumeState.class))
 			.withMessageStartingWith("The resume state of the context at path '' of run")
 			.withMessageContaining("is a ResumeState, not a NodeResumeState");
+	}
+
+	@Test
+	void consumeResumeValueOfTheExpectedType() {
+		ExecutionContext context = TestContexts.root();
+		Actor actor = new Actor("alice");
+		context.setResumeValue(actor);
+
+		assertThat(context.consumeResumeValue(ACTOR_TYPE)).isSameAs(actor);
+		assertThat(context.consumeResumeValue(ACTOR_TYPE)).isNull();
+	}
+
+	@Test
+	void consumeResumeValueConvertedToTheExpectedType() {
+		ExecutionContext context = TestContexts.root();
+		context.setResumeValue(Map.of("name", "alice"));
+
+		assertThat(context.consumeResumeValue(ACTOR_TYPE)).isEqualTo(new Actor("alice"));
+	}
+
+	@Test
+	void consumeResumeValueNotConvertibleToTheExpectedType() {
+		ExecutionContext context = TestContexts.root(new RunIdentification("s-1", "r-1"));
+		context.setResumeValue(List.of("alice", "bob"));
+
+		assertThatIllegalArgumentException().isThrownBy(() -> context.consumeResumeValue(ACTOR_TYPE))
+			.withMessageContaining("runId=r-1")
+			.withMessageContaining("cannot be converted to");
+	}
+
+	@Test
+	void consumeResumeValueOfTheClosestContext() {
+		ExecutionContext root = TestContexts.root();
+		root.setResumeValue("of the run");
+		ExecutionContext nested = TestContexts.nested(root, "nested", ExecutionContextPropagation.ISOLATED);
+		nested.setResumeValue("of the subagent");
+		ExecutionContext subgraph = nested.nested("part");
+		ParameterizedTypeReference<String> type = ParameterizedTypeReference.forType(String.class);
+
+		assertThat(subgraph.consumeResumeValue(type)).isEqualTo("of the subagent");
+		assertThat(subgraph.consumeResumeValue(type)).isEqualTo("of the run");
+		assertThat(subgraph.consumeResumeValue(type)).isNull();
 	}
 
 	@Test

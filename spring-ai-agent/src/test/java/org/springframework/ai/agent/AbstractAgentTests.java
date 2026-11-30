@@ -178,6 +178,42 @@ class AbstractAgentTests {
 	}
 
 	@Test
+	void resumeNestedResult() {
+		List<AgentEvent> events = new CopyOnWriteArrayList<>();
+		Agent<String, String> agent = confirmingAgent(events);
+		ExecutionContext parent = parentResumingFrom("confirm");
+		parent.setResumeValue("for the parent");
+
+		AgentRunResult<String> result = agent.resumeNestedResult(parent, "confirm", "yes");
+
+		assertThat(result.runId()).isEqualTo(parent.getRunId());
+		assertThat(result.output()).isEqualTo("hello (yes)");
+		assertThat(result.messages()).map(Message::getText).containsExactly("hello", "hello (yes)");
+		assertThat(events).map(AbstractAgentTests::describe)
+			.containsExactly("AgentResumedEvent", "Message ASSISTANT", "AgentCompleted confirm/ hello (yes)");
+		assertThat(parent.consumeResumeValue(STRING)).isEqualTo("for the parent");
+	}
+
+	@Test
+	void resumeNestedResultWithTheValueOfTheRun() {
+		Agent<String, String> agent = confirmingAgent(new ArrayList<>());
+		ExecutionContext parent = parentResumingFrom("confirm");
+		parent.setResumeValue("sure");
+
+		assertThat(agent.resumeNestedResult(parent, "confirm", null).output()).isEqualTo("hello (sure)");
+		assertThat(parent.consumeResumeValue(STRING)).isNull();
+	}
+
+	@Test
+	void resumeNestedResultWithoutResumeStateFails() {
+		Agent<String, String> agent = confirmingAgent(new ArrayList<>());
+
+		assertThatIllegalStateException()
+			.isThrownBy(() -> agent.resumeNestedResult(TestContexts.root(), "confirm", "yes"))
+			.withMessageContaining("has no resume state to resume 'confirm' from");
+	}
+
+	@Test
 	void resumeResultWithoutResumabilityFails() {
 		EchoAgent agent = EchoAgent.builder().askConfirmation().build();
 		RunIdentification runId = RunIdentification.random();
@@ -363,6 +399,47 @@ class AbstractAgentTests {
 		List<T> items = new ArrayList<>();
 		drainInto(source, items);
 		return items;
+	}
+
+	/**
+	 * An agent whose execution asks for a confirmation, that it appends to its reply when
+	 * resumed.
+	 */
+	private static Agent<String, String> confirmingAgent(List<AgentEvent> events) {
+		ExecutionPipeline pipeline = ExecutionPipeline.builder()
+			.installListener(AgentListener.of(AgentEvent.class, events::add))
+			.build();
+		return new AbstractAgent<>("confirm", null, STRING, STRING, Map.of(), pipeline) {
+
+			@Override
+			protected String execute(String input, ExecutionContext context) {
+				throw new IllegalStateException("Not expected");
+			}
+
+			@Override
+			protected String resume(ExecutionContext context) {
+				assertThat(context.restoreResumeState(ResumeState.class)).isNotNull();
+				String reply = "hello (" + context.consumeResumeValue(STRING) + ")";
+				context.getConversation().appendMessages(context, List.of(new AssistantMessage(reply)));
+				return reply;
+			}
+
+		};
+	}
+
+	/**
+	 * A root context whose agent resumes from the step running the subagent of the given
+	 * name, interrupted after its conversation started.
+	 */
+	private static ExecutionContext parentResumingFrom(String name) {
+		ExecutionContext interrupted = TestContexts.root();
+		interrupted.getConversation().appendMessages(interrupted, List.of(new UserMessage("hello")));
+		ResumeState subagentState = ResumeState.forLeaf("step",
+				interrupted.getConversation().toSerializedForm(interrupted.getJsonMapper()), Map.of(), null);
+		ExecutionContext parent = TestContexts.root();
+		parent.setResumeState(ResumeState.forNonLeaf(name, List.of(), Map.of(), subagentState, null));
+		assertThat(parent.restoreResumeState(ResumeState.class)).isNotNull();
+		return parent;
 	}
 
 	private static <T> void drainInto(Source<T> source, List<T> items) throws Exception {

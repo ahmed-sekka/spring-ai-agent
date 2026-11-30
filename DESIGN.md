@@ -24,7 +24,18 @@ AgentRun<O> run(I input);                                                       
 <R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);           // resume an interrupted run, synchronous
 <R> AgentRun<O> resumeRun(RunIdentification runId, R value);                    // resume an interrupted run, asynchronous
 AgentRunResult<O> nestedResult(I input, ExecutionContext parent, String name, ExecutionContextPropagation propagation);  // as a subagent
+<R> AgentRunResult<O> resumeNestedResult(ExecutionContext parent, String name, ExecutionContextPropagation propagation, R value);  // resume as a subagent
 ```
+
+A run starts with an input or resumes with a value, top-level, synchronously or asynchronously, or nested in another run.
+A nested invocation is always synchronous, since it is part of the run of its parent, whose thread, event stream and cancellation it shares.
+
+| | Top-level, synchronous | Top-level, asynchronous | Nested, synchronous |
+| --- | --- | --- | --- |
+| Start | `result(input, runId)` | `run(input, runId)` | `nestedResult(input, parent, name)` |
+| Resume | `resumeResult(runId, value)` | `resumeRun(runId, value)` | `resumeNestedResult(parent, name, value)` |
+
+The framework provides the following kinds of agents to implement agents:
 
 | Agent | What it runs | Tool loop | Built with |
 | --- | --- | --- | --- |
@@ -246,6 +257,8 @@ Interceptors wrap an operation: they can change its arguments, proceed zero, one
 - **`CheckpointerFeature`** saves a checkpoint after each node and each turn progress, with an `InMemoryCheckpointer` or a `FileCheckpointer`. Running the same `RunIdentification` again after a crash resumes after the last completed step, inside subgraphs and subagents included. The checkpoints of a run are deleted once it completes. An interrupted run resumes from its last checkpoint, executing again the step that interrupted it, so it can only be resumed if a graph node or a tool round completed before the interruption. For a `ChatClientAgent`, the `CheckpointAdvisor` appends each completed tool round to the conversation and reports a turn progress, so the tools of previous rounds are not executed again.
 - **How a run resumes**: at any nesting depth, where it left off. A graph follows its edges again from the output of the last completed node, so its edge conditions and transformers must be pure.
 - **Human in the loop**: `AgentNodes.interrupt(..)`, or a tool throwing an `InteractionRequiredException`, pauses the run with a question. `result(..)` throws the exception, and an asynchronous run ends with a `RunInterruptedEvent`. `resumeResult(runId, value)` or `resumeRun(runId, value)` resumes it with the answer, even with an agent built again after a restart. The run resumes from its last checkpoint, executing again the step that interrupted it, without its input, which requires a feature calling `ExecutionPipeline.Builder#resumable()` when installed, like `CheckpointerFeature`, otherwise an `IllegalStateException` is thrown. Each agent resuming is invoked with `AbstractAgent#resume(context)` and publishes an `AgentResumedEvent`.
+  A subagent resumes when its parent invokes it with `nestedResult(..)` while resuming from the step running it, its input being ignored, or with `resumeNestedResult(..)`, without input and optionally with a value of its own: an agent wrapping another one, like an adapter converting its input and output, uses it to resume the wrapped agent with the resume value converted.
+  `ExecutionContext#consumeResumeValue(type)` returns the value of the closest context, converted to the given type with the JSON mapper of the context if needed.
 - **Conversation memory**: the `SessionFeature` keeps the main conversation in a `SessionService`, keyed by the session id, optionally compacted.
 - **Iteration budget**: the `GraphWalker.MAX_ITERATIONS` attribute bounds the node executions of an agent, subgraphs and subagents included, to 100 by default, high enough for long tool loops while stopping runaway cycles. A subagent can set its own budget, with its builder or, taking precedence, its propagation, but not raise the ones of the agents it runs in: a node execution counts against the budget of every agent it runs in, and executes only while each count is below its budget. The counts are restored on resume.
 

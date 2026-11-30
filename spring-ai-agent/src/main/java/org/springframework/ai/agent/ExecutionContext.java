@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.conversation.Conversation;
@@ -33,6 +34,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.Assert;
 
 /**
@@ -421,9 +423,7 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Set the value the run is resumed with, only consumed, with
-	 * {@link #consumeResumeValue(ParameterizedTypeReference)}, if set on the root
-	 * context.
+	 * Set the value this context and the contexts nested in it are resumed with.
 	 */
 	void setResumeValue(@Nullable Object resumeValue) {
 		this.resumeValue = resumeValue;
@@ -459,13 +459,34 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Return and clear the value the run is resumed with, held by the {@link #getRoot()
-	 * root context}, or {@code null} if none or already consumed.
+	 * Return and clear the value the closest context, this one or a parent, is resumed
+	 * with, converted to the given type with the {@link #getJsonMapper() JSON mapper} if
+	 * needed, or {@code null} if none or already consumed.
+	 * @throws IllegalArgumentException if the value cannot be converted
 	 */
 	public <R> @Nullable R consumeResumeValue(ParameterizedTypeReference<R> resumeType) {
-		Object result = this.root.resumeValue;
-		this.root.resumeValue = null;
-		return (R) result;
+		for (ExecutionContext context = this; context != null; context = context.parent) {
+			Object value = context.resumeValue;
+			if (value != null) {
+				context.resumeValue = null;
+				return convertResumeValue(value, resumeType);
+			}
+		}
+		return null;
+	}
+
+	@SuppressWarnings("unchecked")
+	private <R> R convertResumeValue(Object value, ParameterizedTypeReference<R> resumeType) {
+		if (ResolvableType.forType(resumeType).toClass().isInstance(value)) {
+			return (R) value;
+		}
+		try {
+			return JSON_MAPPER.convertValue(value, JSON_MAPPER.constructType(resumeType.getType()));
+		}
+		catch (JacksonException | IllegalArgumentException ex) {
+			throw new IllegalArgumentException("The value run %s is resumed with, a %s, cannot be converted to %s"
+				.formatted(this.runId, value.getClass().getName(), resumeType.getType()), ex);
+		}
 	}
 
 	private void restoreFrom(ResumeState state) {
