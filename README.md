@@ -8,7 +8,6 @@ See [DESIGN.md](DESIGN.md) for an overview of the design and of the features sup
 ## Getting started
 
 To get started, add the `spring-ai-agent` dependency to your Spring AI 2.1 project.
-Spring AI Agent snapshots are published to the Spring snapshot repository.
 
 With Maven, in `pom.xml`:
 
@@ -17,35 +16,22 @@ With Maven, in `pom.xml`:
 	<dependency>
 		<groupId>org.springframework.experimental.ai</groupId>
 		<artifactId>spring-ai-agent</artifactId>
-		<version>0.8.0-SNAPSHOT</version>
+		<version>0.8.0</version>
 	</dependency>
 </dependencies>
-
-<repositories>
-	<repository>
-		<id>spring-snapshots</id>
-		<url>https://repo.spring.io/snapshot</url>
-		<releases>
-			<enabled>false</enabled>
-		</releases>
-	</repository>
-</repositories>
 ```
 
 With Gradle, in `build.gradle.kts`:
 
 ```kotlin
-repositories {
-	mavenCentral()
-	maven("https://repo.spring.io/snapshot")
-}
-
 dependencies {
-	implementation("org.springframework.experimental.ai:spring-ai-agent:0.8.0-SNAPSHOT")
+	implementation("org.springframework.experimental.ai:spring-ai-agent:0.8.0")
 }
 ```
 
-See [GETTING-STARTED.md](GETTING-STARTED.md) for a step-by-step guide creating a first agent, and the [integration tests](#integration-tests) for more use cases.
+Snapshots are published on https://repo.spring.io/snapshot.
+
+See the [integration tests](#integration-tests) for more use cases.
 
 ## Dependencies
 
@@ -71,23 +57,23 @@ Build the project with the Maven wrapper:
 
 ## Integration tests
 
-The `integration-tests` module shows the main use cases end to end, one test class per use case in `src/test/java/org/springframework/ai/agent/integration`.
+The `integration-tests` module shows the main use cases end to end.
 The tests run offline with a `ScriptedChatModel`: replace it with a real `ChatModel` to talk to an actual model.
 
 | Use case | Test class |
 | --- | --- |
-| A `ChatClientAgent`, a `GraphAgent`, and a `ModelGraphAgent` with a custom node driving the model and tools | `HelloAgentsTests`, and `HelloAgentsKotlinTests` for the Kotlin variant |
-| Agents built with the type-safe Kotlin `graphAgent { }` and `modelGraphAgent { }` DSLs: a branching graph, a tool call loop with a cycle, a custom node driving the model, a subagent and a subgraph | `GraphDslKotlinTests` |
-| Structured output with a node, a `ModelGraphAgent` and a `ChatClientAgent` | `StructuredOutputTests` |
-| An agent exposed as a tool with `AgentTools`, running nested in the parent with its attributes, like the authenticated caller the model can not forge | `AgentAsToolTests` |
-| An orchestrator running a graph-based researcher, then a `ChatClientAgent` reviewer, and an agent as one step of a deterministic workflow | `MultiAgentCompositionTests` |
-| Running steps at once, then joining them: research subagents, and model calls whose streamed deltas are told apart by path | `ParallelTests` |
-| The advisors of a `ChatClient` applied to a graph, and the features of a `ChatClientAgent`, both reading the attributes of the run | `ChatClientAdvisorsAndEventsTests` |
-| Asynchronous runs: frames with model streaming, messages, custom progress events, a multi-agent run, and the tool loop of a `ChatClientAgent` | `AsynchronousRunTests` |
-| A trip planner running a researcher and a `ChatClientAgent` packer under their own propagation, resumed inside the researcher after a model failure | `TripPlannerTests` |
-| Conversations kept in a session by the `SessionFeature`, for a graph-based agent and a `ChatClientAgent` | `ConversationMemoryTests` |
-| Pausing a run for a human to approve a draft of the model, and resuming it with a typed answer, on an agent rebuilt after a restart or in an asynchronous run | `HumanInTheLoopTests` |
-| The session id continuing the conversation, the run id keying the checkpoints, so a crashed run is re-attempted without repeating its steps | `RunIdentityTests` |
+| A `ChatClientAgent`, a `GraphAgent`, and a `ModelGraphAgent` with a custom node driving the model and tools | [`HelloAgentsTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/HelloAgentsTests.java), and [`HelloAgentsKotlinTests`](integration-tests/src/test/kotlin/org/springframework/ai/agent/integration/HelloAgentsKotlinTests.kt) for the Kotlin variant |
+| Agents built with the type-safe Kotlin `graphAgent { }` and `modelGraphAgent { }` DSLs: a branching graph, a tool call loop with a cycle, a custom node driving the model, a subagent and a subgraph | [`GraphDslKotlinTests`](integration-tests/src/test/kotlin/org/springframework/ai/agent/integration/GraphDslKotlinTests.kt) |
+| Structured output with a node, a `ModelGraphAgent` and a `ChatClientAgent` | [`StructuredOutputTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/StructuredOutputTests.java) |
+| An agent exposed as a tool with `AgentTools`, running nested in the parent with its attributes, like the authenticated caller the model can not forge | [`AgentAsToolTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/AgentAsToolTests.java) |
+| An orchestrator running a graph-based researcher, then a `ChatClientAgent` reviewer, and an agent as one step of a deterministic workflow | [`MultiAgentCompositionTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/MultiAgentCompositionTests.java) |
+| Running steps at once, then joining them: research subagents, and model calls whose streamed deltas are told apart by path | [`ParallelTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/ParallelTests.java) |
+| The advisors of a `ChatClient` applied to a graph, and the features of a `ChatClientAgent`, both reading the attributes of the run | [`ChatClientAdvisorsAndEventsTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/ChatClientAdvisorsAndEventsTests.java) |
+| Asynchronous runs: frames with model streaming, messages, custom progress events, a multi-agent run, and the tool loop of a `ChatClientAgent` | [`AsynchronousRunTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/AsynchronousRunTests.java) |
+| A trip planner running a researcher and a `ChatClientAgent` packer under their own propagation, resumed inside the researcher after a model failure | [`TripPlannerTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/TripPlannerTests.java) |
+| Conversations kept in a session by the `SessionFeature`, for a graph-based agent and a `ChatClientAgent` | [`ConversationMemoryTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/ConversationMemoryTests.java) |
+| Pausing a run for a human to approve a draft of the model, and resuming it with a typed answer, on an agent rebuilt after a restart or in an asynchronous run | [`HumanInTheLoopTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/HumanInTheLoopTests.java) |
+| The session id continuing the conversation, the run id keying the checkpoints, so a crashed run is re-attempted without repeating its steps | [`RunIdentityTests`](integration-tests/src/test/java/org/springframework/ai/agent/integration/RunIdentityTests.java) |
 
 ## Contributing
 
