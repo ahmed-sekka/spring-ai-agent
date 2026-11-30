@@ -19,6 +19,7 @@ package org.springframework.ai.agent.a2a.server;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
@@ -49,6 +50,7 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.CancelTaskParams;
+import org.a2aproject.sdk.spec.DataPart;
 import org.a2aproject.sdk.spec.InternalError;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
@@ -478,6 +480,32 @@ class AgentExecutorAdapterTests {
 					.whenWeSend(answer);
 			}
 
+		}
+
+		@Test
+		void convertingAgentTriggeringInterruption() throws Exception {
+			Agent<List<Part<?>>, List<Artifact>> agent = ConvertingAgent.builder(ConvertingAgentTests.birthdayAgent())
+				.enable(new CheckpointerFeature())
+				.build();
+
+			Client client = clientTalkingTo(agent, true);
+			String taskId;
+			try (var expectingClient = new ExpectingClient(client)) {
+				expectingClient.expectToEventuallyReceiveTaskStatusUpdateEvent((e, su) -> {
+					assertThat(su.status().state()).isEqualTo(TaskState.TASK_STATE_INPUT_REQUIRED);
+					assertThat(su.status().message().parts()).containsExactly(new TextPart("How old is Ann turning?"));
+				}).whenWeSend(List.of(new DataPart(Map.of("name", "Ann", "age", 41))));
+				taskId = expectingClient.getTaskId();
+			}
+
+			try (var expectingClient = new ExpectingClient(client, taskId)) {
+				expectingClient.expectToEventuallyReceiveTaskStatusUpdateEvent((e, su) -> {
+					assertThat(su.status().state()).isEqualTo(TaskState.TASK_STATE_COMPLETED);
+					assertThat(e.getTask().artifacts()).singleElement()
+						.satisfies(a -> assertThat(a.parts())
+							.containsExactly(new DataPart(Map.of("name", "Ann", "age", 42))));
+				}).whenWeSend("42");
+			}
 		}
 
 		@Test
