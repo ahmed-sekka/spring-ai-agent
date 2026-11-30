@@ -190,18 +190,6 @@ Exactly one blank line separates each of the above sections.
  */
 ```
 
-#### `@since` tags
-
-Use `@since` tags for newly-added public API types and methods e.g.
-
-```java
-/**
- * ...
- *
- * @since 2.1.0
- */
-```
-
 ### Working with the code
 
 #### Building from source

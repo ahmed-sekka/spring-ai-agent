@@ -22,7 +22,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for full details.
 * Import order: `java.*`, blank, `javax.*` + `jakarta.*`, blank, others, blank, `org.springframework.*`, blank, static imports.
 * No wildcard imports. No static imports in production code (except constants and third-party DSL factory methods); use them in tests (e.g. `assertThat`).
 * Each source file: Apache 2.0 license header (`Copyright 2023-present the original author or authors.`), package, imports, exactly one top-level class, separated by one blank line.
-* Add `@since` tags on new public API types and methods.
 * Add tests exercising added or modified code.
 
 ## Commits
