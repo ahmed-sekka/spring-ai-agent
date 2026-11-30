@@ -19,7 +19,9 @@ package org.springframework.ai.agent.checkpointer;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -51,6 +53,7 @@ import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.RunEvent.RunStartedEvent;
 import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
+import org.springframework.ai.agent.SelectionPolicy;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.GraphWalker;
@@ -1218,6 +1221,110 @@ class CheckpointerFeatureTests {
 		assertThat(result.output()).isEqualTo("yes");
 		assertThat(result.messages()).singleElement().extracting(Message::getText).isEqualTo("yes");
 		assertThat(result.usage()).isEqualTo(new DefaultUsage(0, 0));
+	}
+
+	@Test
+	void noSnapshotIsSavedWithinParallelBranches() {
+		List<String> saved = new CopyOnWriteArrayList<>();
+		// A snapshot saved within a branch would be one more named after the parallel
+		// node
+		Checkpointer checkpointer = new InMemoryCheckpointer() {
+
+			@Override
+			public void save(RunIdentification runId, ResumeState snapshot) {
+				saved.add(snapshot.getName());
+				super.save(runId, snapshot);
+			}
+
+		};
+		Node<Integer, Integer> first = step("first", n -> n + 1);
+		// Branches made of several nodes, at any depth
+		Node<Integer, Integer> inner = AgentNodes.subgraph("inner",
+				Graph.sequence(step("x", n -> n * 2)).then(step("y", n -> n * 3)).build());
+		Node<Integer, Integer> sub = AgentNodes.subAgent("sub",
+				GraphAgent.builder(Graph.sequence(step("z", n -> n * 5)).build()).build());
+		Node<Integer, List<Integer>> both = AgentNodes.parallel("both", List.of(inner, sub), SelectionPolicy.all());
+		Node<List<Integer>, Integer> sum = AgentNodes.builder("sum")
+			.inputType(new ParameterizedTypeReference<List<Integer>>() {
+			})
+			.outputType(Integer.class)
+			.action(list -> list.stream().mapToInt(Integer::intValue).sum())
+			.build();
+		Agent<Integer, Integer> agent = GraphAgent.builder(Graph.sequence(first).then(both).then(sum).build())
+			.enable(new CheckpointerFeature(checkpointer))
+			.build();
+
+		assertThat(agent.result(1).output()).isEqualTo(12 + 10);
+		assertThat(saved).containsExactly("first", "both", "sum");
+	}
+
+	@Test
+	void crashInAParallelBranchResumesByExecutingTheWholeNodeAgain() {
+		AtomicInteger firstRuns = new AtomicInteger();
+		AtomicInteger aRuns = new AtomicInteger();
+		AtomicInteger bRuns = new AtomicInteger();
+		AtomicBoolean crash = new AtomicBoolean(true);
+		CompletableFuture<Void> aStarted = new CompletableFuture<>();
+		Node<Integer, Integer> first = step("first", n -> {
+			firstRuns.incrementAndGet();
+			return n + 1;
+		});
+		Node<Integer, Integer> a = step("a", n -> {
+			aRuns.incrementAndGet();
+			aStarted.complete(null);
+			return n * 10;
+		});
+		Node<Integer, Integer> b = step("b", n -> {
+			bRuns.incrementAndGet();
+			if (crash.get()) {
+				aStarted.orTimeout(5, TimeUnit.SECONDS).join();
+				throw new IllegalStateException("simulated crash in a branch");
+			}
+			return n * 100;
+		});
+		Node<Integer, List<Integer>> both = AgentNodes.parallel("both", List.of(a, b), SelectionPolicy.all());
+		Agent<Integer, List<Integer>> agent = GraphAgent.builder(Graph.sequence(first).then(both).build())
+			.enable(new CheckpointerFeature())
+			.build();
+
+		RunException e = assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result(1))
+			.withMessageContaining("simulated crash in a branch")
+			.actual();
+		crash.set(false);
+
+		assertThat(agent.result(1, e.getRunId()).output()).containsExactly(20, 200);
+		// Resumed from the node before the parallel one, executed again as a whole
+		assertThat(firstRuns).hasValue(1);
+		assertThat(aRuns).hasValue(2);
+		assertThat(bRuns).hasValue(2);
+	}
+
+	@Test
+	void resumesAnInterruptInAParallelBranch() {
+		AtomicInteger workRuns = new AtomicInteger();
+		CompletableFuture<Void> workStarted = new CompletableFuture<>();
+		Node<Integer, Integer> first = step("first", n -> n + 1);
+		Node<Integer, Integer> work = step("work", n -> {
+			workRuns.incrementAndGet();
+			workStarted.complete(null);
+			return n * 10;
+		});
+		Node<Integer, Integer> approval = AgentNodes.interrupt("approval", Integer.class, Integer.class, n -> {
+			workStarted.orTimeout(5, TimeUnit.SECONDS).join();
+			return "Approve " + n + "?";
+		});
+		Node<Integer, List<Integer>> both = AgentNodes.parallel("both", List.of(work, approval), SelectionPolicy.all());
+		Agent<Integer, List<Integer>> agent = GraphAgent.builder(Graph.sequence(first).then(both).build())
+			.enable(new CheckpointerFeature())
+			.build();
+
+		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result(1))
+			.actual();
+		assertThat(e.getPayload()).isEqualTo("Approve 2?");
+
+		assertThat(agent.resumeResult(e.getRunId(), 42).output()).containsExactly(20, 42);
+		assertThat(workRuns).hasValue(2);
 	}
 
 	@Test

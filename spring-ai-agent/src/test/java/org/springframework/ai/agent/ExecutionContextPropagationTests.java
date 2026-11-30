@@ -32,6 +32,7 @@ import org.springframework.ai.agent.graph.NodeEvent.NodeStartedEvent;
 import org.springframework.ai.agent.graph.NodeListener;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
+import org.springframework.ai.agent.model.SimpleModelAccessor;
 import org.springframework.ai.agent.serialization.SerializableStorage;
 import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -270,6 +271,41 @@ class ExecutionContextPropagationTests {
 		// Neither the system messages nor the tool exchanges of the nested run reach the
 		// parent
 		assertThat(texts(root.getConversation().getMessages())).containsExactly("context", "question", "answer");
+	}
+
+	@Test
+	void parallelBranchSharesThePipelineAndAttributesButNotTheConversation() {
+		ExecutionPipeline pipeline = ExecutionPipeline.builder().installHook(new RunHook() {
+		}).build();
+		ExecutionContext root = ExecutionContext.root(RunIdentification.random(), pipeline);
+		root.setAttribute(TENANT, "acme");
+		root.getConversation().appendMessages(root, List.of(new UserMessage("context")));
+
+		ExecutionContext forked = root.nested("reviews[security]", ExecutionContextPropagation.FORKED);
+		ExecutionContext isolated = root.nested("reviews[style]", ExecutionContextPropagation.ISOLATED);
+		ExecutionContext overriding = root.nested("reviews[perf]",
+				ExecutionContextPropagation.builder().attributeValue(TENANT, "other").build());
+		forked.getConversation().appendMessages(forked, List.of(new UserMessage("private")));
+
+		assertThat(forked.getPipeline()).isSameAs(pipeline);
+		assertThat(forked.getPath()).isEqualTo("reviews[security]/");
+		assertThat(forked.getAttribute(TENANT)).isEqualTo("acme");
+		assertThat(overriding.getAttribute(TENANT)).isEqualTo("other");
+		assertThat(texts(forked.getConversation().getMessages())).containsExactly("context", "private");
+		assertThat(texts(isolated.getConversation().getMessages())).isEmpty();
+		assertThat(texts(root.getConversation().getMessages())).containsExactly("context");
+	}
+
+	@Test
+	void parallelBranchOfAModelContextKeepsItsModelAndTools() {
+		ScriptedChatModel chatModel = new ScriptedChatModel().reply("answer");
+		ModelExecutionContext root = ModelExecutionContext.root(RunIdentification.random(), TestContexts.EMPTY_PIPELINE,
+				new SimpleModelAccessor(chatModel), List.of());
+
+		ModelExecutionContext branch = root.nested("race[a]", ExecutionContextPropagation.ISOLATED);
+
+		assertThat(branch.call(new UserMessage("question")).getText()).isEqualTo("answer");
+		assertThat(texts(root.getConversation().getMessages())).isEmpty();
 	}
 
 	@Test

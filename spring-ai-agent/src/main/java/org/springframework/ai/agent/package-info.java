@@ -21,7 +21,9 @@
  * {@link org.springframework.ai.agent.ExecutionContextPropagation}, the
  * {@link org.springframework.ai.agent.AttributeKey attributes} of a run, and the
  * {@link org.springframework.ai.agent.Feature features} installing hooks, listeners and
- * interceptors into its {@link org.springframework.ai.agent.ExecutionPipeline}.
+ * interceptors into its {@link org.springframework.ai.agent.ExecutionPipeline}, and
+ * {@link org.springframework.ai.agent.ParallelExecution} with its
+ * {@link org.springframework.ai.agent.SelectionPolicy}.
  */
 @NullMarked
 package org.springframework.ai.agent;

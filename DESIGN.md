@@ -74,7 +74,8 @@ An `ExecutionContext` is created when an attempt to run an agent starts, and end
 Contexts form a tree: the **root context** of the top-level agent, and the **nested contexts**, each with a parent, created for:
 
 - **a subagent**, with `ExecutionContext.nested(parent, pipeline, name, propagation)`: another agent, whose conversation is its own, derived from the one of its parent by its [propagation](#subagents),
-- **a subgraph**, with `context.nested(name)`: a fragment of the same agent, sharing the conversation of its parent.
+- **a subgraph**, with `context.nested(name)`: a fragment of the same agent, sharing the conversation of its parent,
+- **a parallel branch**, created by `ParallelExecution`: like a subgraph, but with a conversation derived by a [propagation](#subagents), see [Parallel execution](#parallel-execution).
 
 `getParent()` is `null` for the root context only, and `getPath()` is empty for the root context only. An `AgentLifecycleEvent` carries the path of the context of its agent, so its path is empty for the top-level agent and not empty for a subagent.
 
@@ -124,10 +125,43 @@ Contexts form a tree: the **root context** of the top-level agent, and the **nes
 - **Built-in nodes**: `AgentNodes.callModel(..)`, `callModelStructured(..)`, `executeToolCalls(..)`, `sendToolResults(..)` and the `ToolCallLoop` graph need a model, while `AgentNodes.subAgent(..)`, `contributeMessage(..)` and `interrupt(..)` do not, and `subgraph(..)` needs what its graph needs. The structured `ToolCallLoop.create(Forecast.class)` ends on the converted value of the final answer, and a `String` output type keeps a text answer, without format instructions.
 - **Business types**: `ToolCallLoop.builder()` builds the tool call loop for any input and output types, with `inputType(type[, inputMapper])` and `outputType(type)`, `ToolCallLoop.create([outputType])` being shortcuts for a `String` input. The `inputMapper` function creates the text of the user message from the input. Without it, a `String` input is sent as is and any other input as JSON, the instructions of the agent describing the task. `ModelGraphAgent.builder(ToolCallLoop.builder().inputType(Trip.class).outputType(Forecast.class).build(), chatModel)` builds an `Agent<Trip, Forecast>`. `ToolCallLoop` also defines the names of its nodes, for interceptors and listeners.
 - **`AgentNodes.subgraph(name, graph)`** walks a fragment of the same agent on a `nested(name)` context, sharing its model, tools, instructions, conversation, attributes and pipeline, with its own storage. Its boundaries are the `Node*Event`s of its node. **`AgentNodes.subAgent(..)`** runs a [subagent](#subagents) instead.
+- **`AgentNodes.parallel(..)`** runs nodes at once, then joins their outputs, see [Parallel execution](#parallel-execution).
+
+### Parallel execution
+
+A graph has a single cursor, so parallel steps are run by a **composite node**, created by `AgentNodes.parallel(..)`, returning once its branches all ended. A branch is any node, like a `subgraph(..)` or a `subAgent(..)`. Fork and join edges are not supported: they would make the walker a multi-cursor scheduler and break the single path of a resume state.
+
+```java
+// All: the outputs of every branch, in declaration order
+Node<String, List<Review>> reviews = AgentNodes.parallel("reviews", List.of(security, perf, style),
+    SelectionPolicy.all());
+// Race: the first successful output wins, the other branches are cancelled
+Node<String, List<Answer>> fastest = AgentNodes.parallel("fastest", List.of(modelA, modelB),
+    SelectionPolicy.first());
+// Quorum: the outputs of the branches that succeeded within 30 seconds, at least 2
+Node<String, List<Answer>> answers = AgentNodes.parallel("answers", List.of(modelA, modelB, modelC),
+    SelectionPolicy.atLeast(2, Duration.ofSeconds(30)));
+// Combiner: the outputs of nodes of different types, at the index of their node
+Node<String, Trip> trip = AgentNodes.parallel("trip", List.<Node<String, ?>>of(flights, hotels),
+    SelectionPolicy.all(), outputs -> new Trip((Flight) outputs.get(0), (Hotel) outputs.get(1)), Trip.class);
+```
+
+- **Selection.** A `SelectionPolicy` decides which branches to select, and when to stop waiting for the other ones, which are then cancelled.
+  It is consulted before the branches start, then on each completion, and once when its optional timeout elapses, with the `BranchState` of every branch: its name, completion order, and output or failure.
+  It returns a `Selection`: keep waiting, select branches by index, fail with an exception thrown as is, or declare itself unsatisfiable, failing with an `IllegalStateException` caused by the branch failures.
+  The built-in policies are `all()`, `first([n])`, `firstMatching([n, ]predicate)`, `atLeast(n[, timeout])` and `succeededWithin(timeout)`.
+  `withTimeout(timeout)` gives any policy a timeout: a policy still waiting once it elapsed cannot be satisfied.
+- **Outputs.** Without a combiner, a parallel node returns the selected outputs in declaration order, its nodes having the same output type.
+  A combiner turns them into the output of the node, like a majority vote, or a plan made of the outputs of nodes of different types, with the output type restoring it on resume.
+  It receives one output per node, in declaration order, `null` for the nodes not selected, so that the output of a given node is at its index.
+- **Contexts.** Each branch runs on its own thread, virtual on Java 21+, and on a nested context named `name[branch]`, like `reviews[security]/`. Its conversation is `FORKED` by default, or `ISOLATED`, and never merged back: branches join through their outputs only, so `DELEGATED` is rejected.
+- **Nodes.** Each branch walks a graph made of its node only, so the node goes through the `NodeInterceptor`s, publishes its `Node*Event`s and counts against `GraphWalker.MAX_ITERATIONS`. Branch nodes must be thread-safe.
+- **Failure.** Branches not selected are cancelled by interrupting their threads, and the node returns or throws once they all ended, even after a timeout, so no branch event follows the last event of the node. With `SelectionPolicy.all()`, the first failure is thrown as is, while `first()` and the other policies ignore failures as long as enough branches may succeed. An `InteractionRequiredException` is thrown at once, whatever the policy.
+- **Durability.** A parallel node is atomic: no checkpoint is saved within its branches, where the `ParallelExecution.BRANCH` attribute is set, so a run resumes by executing it again as a whole. The tools of the completed branches are executed again, a parallel node first in its graph cannot be resumed after an interruption, and at most one branch should interrupt the run.
 
 ### Kotlin DSL
 
-The Kotlin `graph<I, O> { }` DSL builds a full graph without builders. It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`. The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`. The reified `toolCallLoop<I, O>([inputMapper])` captures generic types, like `toolCallLoop<List<Trip>, List<Forecast>>()`. Both provide `subAgent(name, agent[, propagation])`, `subgraph(name, graph)` and the reified `interrupt<I, O>(name) { input -> payload }`. Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
+The Kotlin `graph<I, O> { }` DSL builds a full graph without builders. It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`. The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`. The reified `toolCallLoop<I, O>([inputMapper])` captures generic types, like `toolCallLoop<List<Trip>, List<Forecast>>()`. Both provide `subAgent(name, agent[, propagation])`, `subgraph(name, graph)`, the reified `interrupt<I, O>(name) { input -> payload }`, and the [parallel nodes](#parallel-execution) `parallel(name, policy, nodes[, propagation])` and `parallel(name, policy, nodes) { combiner }`. Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
 
   ```kotlin
   val agent = modelGraphAgent<String, Boolean>(chatModel) {
@@ -216,7 +250,7 @@ A feature can implement the interfaces it needs and install itself, like `Checkp
 
 ### Hooks
 
-Hooks get the `ExecutionContext`, which they can change, like setting an attribute or restoring a resume state, and run inline on the agent thread, except in the later rounds of a `ChatClientAgent` with model streaming (see [Reactor](#known-limitations)): an exception thrown by a hook fails the run. They are named `on` + the event published right after them, while `before`/`after`/`around` is reserved for interceptors.
+Hooks get the `ExecutionContext`, which they can change, like setting an attribute or restoring a resume state, and run inline on the agent thread, or on the thread of a [parallel branch](#parallel-execution), except in the later rounds of a `ChatClientAgent` with model streaming (see [Reactor](#known-limitations)): an exception thrown by a hook fails the run. They are named `on` + the event published right after them, while `before`/`after`/`around` is reserved for interceptors.
 
 | Scope | Hooks | Listeners |
 | --- | --- | --- |
@@ -250,12 +284,12 @@ Listeners observe a run, always asynchronously and with the event only. Particip
 
 ### Interceptors
 
-Interceptors wrap an operation: they can change its arguments, proceed zero, one or several times, and change its result. They are the seam for durability, retries, fallback models, guardrails or tool approval. The events of an operation are published outside of its interceptors, except the `ModelFrameEvent`s, see [Model streaming](#model-streaming). Since they run inline, unlike listeners, a feature installing both is responsible for the thread safety of their shared state.
+Interceptors wrap an operation: they can change its arguments, proceed zero, one or several times, and change its result. They are the seam for durability, retries, fallback models, guardrails or tool approval. The events of an operation are published outside of its interceptors, except the `ModelFrameEvent`s, see [Model streaming](#model-streaming). Since they run inline, unlike listeners, a feature installing both is responsible for the thread safety of their shared state. They must be thread-safe, since they run concurrently within [parallel branches](#parallel-execution).
 
 ## Durability and human in the loop
 
 - **`CheckpointerFeature`** saves a checkpoint after each node and each turn progress, with an `InMemoryCheckpointer` or a `FileCheckpointer`. Running the same `RunIdentification` again after a crash resumes after the last completed step, inside subgraphs and subagents included. The checkpoints of a run are deleted once it completes. An interrupted run resumes from its last checkpoint, executing again the step that interrupted it, so it can only be resumed if a graph node or a tool round completed before the interruption. For a `ChatClientAgent`, the `CheckpointAdvisor` appends each completed tool round to the conversation and reports a turn progress, so the tools of previous rounds are not executed again.
-- **How a run resumes**: at any nesting depth, where it left off. A graph follows its edges again from the output of the last completed node, so its edge conditions and transformers must be pure.
+- **How a run resumes**: at any nesting depth, where it left off. A graph follows its edges again from the output of the last completed node, so its edge conditions and transformers must be pure. A [parallel node](#parallel-execution) is atomic: it is executed again as a whole.
 - **Human in the loop**: `AgentNodes.interrupt(..)`, or a tool throwing an `InteractionRequiredException`, pauses the run with a question. `result(..)` throws the exception, and an asynchronous run ends with a `RunInterruptedEvent`. `resumeResult(runId, value)` or `resumeRun(runId, value)` resumes it with the answer, even with an agent built again after a restart. The run resumes from its last checkpoint, executing again the step that interrupted it, without its input, which requires a feature calling `ExecutionPipeline.Builder#resumable()` when installed, like `CheckpointerFeature`, otherwise an `IllegalStateException` is thrown. Each agent resuming is invoked with `AbstractAgent#resume(context)` and publishes an `AgentResumedEvent`.
   A subagent resumes when its parent invokes it with `nestedResult(..)` while resuming from the step running it, its input being ignored, or with `resumeNestedResult(..)`, without input and optionally with a value of its own: an agent wrapping another one, like an adapter converting its input and output, uses it to resume the wrapped agent with the resume value converted.
   `ExecutionContext#consumeResumeValue(type)` returns the value of the closest context, converted to the given type with the JSON mapper of the context if needed.
@@ -292,11 +326,12 @@ try (AgentRun<String> run = agent.run("Weather in Paris?")) {
 - **Views**: an `AgentRun` has a single consumer, which picks `events()`, `messages()`, `output()` or `result()`. The first call claims the run, another one then throws.
 - **End of the stream**: after a `RunCompletedEvent` or a `RunInterruptedEvent`, which is not a failure. A failed run throws its failure after the `RunFailedEvent`. `output()`, `result()` and `messages()` throw the original exception instances, the `InteractionRequiredException` keeping its payload.
 - **Backpressure**: events go through a bounded queue, so a consumer that stops reading eventually pauses the agent.
-- **Cancellation**: `AgentRun#cancel()` requests the cancellation of the run, from any thread: it interrupts the agent thread, and in turn the listener callbacks in progress, without waiting for the agent to stop.
+- **Cancellation**: `AgentRun#cancel()` requests the cancellation of the run, from any thread: it interrupts the agent thread, and in turn the threads of the parallel branches and the listener callbacks in progress, without waiting for the agent to stop.
   The stream then ends with the cancellation, after the events published before, which releases a consumer blocked on another thread.
   `close()`, which releases the run at the end of try-with-resources, cancels it, waits for the agent to stop, and discards the unread events, so the stream must not be consumed afterwards.
   It is called by the consumer, since stream-source does not support closing a `Source` while a receive is in progress.
   Cancellation is cooperative, see the [cancellation notes of stream-source](https://github.com/spring-projects-experimental/stream-source/blob/main/CANCELLATION.md). An agent handling results on other threads, like the callbacks of a client, hands them over to the agent thread, for example through a stream-source `Exchange`, so that their handling stops with it.
+- **Parallel branches**: their events interleave, in the same order in the stream and for the listeners, told apart by their `path()`, like `reviews[security]/`.
 
 ## Model streaming
 
@@ -327,5 +362,6 @@ Use an attribute for a value given to the run rather than produced by it, comput
 
 ## Known limitations
 
+- **Parallel branches.** `ThreadLocal`s, like the ones of tracing or logging, are not propagated to their threads.
 - **Agents as tools.** The context of a subagent exposed as a tool is named after the tool, which is not unique when the model calls it more than once in a run, so resuming from a checkpoint taken inside it fails.
 - **Reactor.** Model streaming currently adapts a Reactor `Flux` to a `Source`, and a `ChatClientAgent` with model streaming runs its tools and later model rounds, with their hooks and interceptors, on Reactor's `boundedElastic` threads, without the `ThreadLocal`s of the agent thread. The target is to replace this Reactor-based infrastructure with a pure `Source` one in Spring AI 3.0.

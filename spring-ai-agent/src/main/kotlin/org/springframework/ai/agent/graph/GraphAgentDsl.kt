@@ -26,6 +26,7 @@ import org.springframework.ai.agent.ExecutionContext
 import org.springframework.ai.agent.ExecutionContextPropagation
 import org.springframework.ai.agent.Feature
 import org.springframework.ai.agent.ModelExecutionContext
+import org.springframework.ai.agent.SelectionPolicy
 import org.springframework.ai.agent.graph.builtins.AgentNodes
 import org.springframework.ai.agent.model.ModelAccessor
 import org.springframework.ai.agent.model.StructuredResponse
@@ -182,6 +183,36 @@ abstract class AbstractGraphAgentDsl<I : Any, O : Any, C : ExecutionContext, B :
 	inline fun <reified T : Any, reified R : Any> interrupt(name: String, noinline payload: (T) -> Any): Node<T, R> =
 		AgentNodes.interrupt(name, object : ParameterizedTypeReference<T>() {}, object : ParameterizedTypeReference<R>() {},
 				payload)
+
+	/**
+	 * Create a node executing [nodes] concurrently until [policy] selects some of them,
+	 * like in `parallel("reviews", SelectionPolicy.all(), security, style)`, and returning
+	 * the outputs of the selected nodes in declaration order, the other ones being
+	 * cancelled.
+	 * @param T the input type of the nodes
+	 * @param R the output type of the nodes
+	 * @see AgentNodes.parallel
+	 */
+	fun <T : Any, R : Any> parallel(name: String, policy: SelectionPolicy<R>, vararg nodes: Node<T, R>,
+			propagation: ExecutionContextPropagation = ExecutionContextPropagation.FORKED): Node<T, List<R>> =
+		AgentNodes.parallel(name, nodes.toList(), policy, propagation)
+
+	/**
+	 * Create a node executing [nodes] concurrently until [policy] selects some of them,
+	 * and combining the outputs of the selected nodes, like in
+	 * `parallel("vote", SelectionPolicy.all(), a, b, c) { votes -> majority(votes) }`.
+	 * The combiner receives one output per node, in declaration order, `null` for the
+	 * nodes not selected.
+	 * @param T the input type of the nodes
+	 * @param O the output type of the nodes, possibly a supertype of theirs
+	 * @param R the combined output type, possibly generic
+	 * @see AgentNodes.parallel
+	 */
+	inline fun <T : Any, O : Any, reified R : Any> parallel(name: String, policy: SelectionPolicy<O>,
+			vararg nodes: Node<T, out O>, propagation: ExecutionContextPropagation = ExecutionContextPropagation.FORKED,
+			noinline combiner: (List<O?>) -> R): Node<T, R> =
+		AgentNodes.parallel(name, nodes.toList(), policy, propagation, combiner,
+				object : ParameterizedTypeReference<R>() {})
 
 	/**
 	 * Set the [name][org.springframework.ai.agent.Agent.getName] of the agent.

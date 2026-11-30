@@ -44,7 +44,7 @@ import org.springframework.util.Assert;
  * <p>
  * Contexts form a tree within a run: the {@link #root root context} of the top-level
  * agent, and the contexts nested in it, each with a {@link #getParent() parent}. A nested
- * context is created for one of two purposes:
+ * context is created for one of three purposes:
  * <ul>
  * <li>a subagent, another agent with its own model, tools, instructions and conversation,
  * on a context created with
@@ -52,12 +52,15 @@ import org.springframework.util.Assert;
  * whose {@link ExecutionContextPropagation} derives its conversation and attributes from
  * its parent,</li>
  * <li>a subgraph, a fragment of the same agent sharing its model, tools, instructions and
- * conversation, on a context created with {@link #nested(String)}.</li>
+ * conversation, on a context created with {@link #nested(String)},</li>
+ * <li>a parallel branch, created by {@link ParallelExecution}, like a subgraph but with a
+ * conversation derived by an {@link ExecutionContextPropagation}.</li>
  * </ul>
  *
  * <p>
  * Contexts support sequential execution across threads, but not concurrent updates.
- * Parallel work requires separate contexts and explicit merging.
+ * Parallel work requires separate contexts and explicit merging, see
+ * {@link ParallelExecution}.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
@@ -143,13 +146,18 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Constructor for the nested contexts of subgraphs, see {@link #nested(String)}.
+	 * Constructor for the nested contexts of the same agent, subgraphs and parallel
+	 * branches, see {@link #nested(String, ExecutionContextPropagation)}.
 	 * @param parent the parent context
 	 * @param name the name of the nested context, appended to the parent
 	 * {@link #getPath() path}
+	 * @param propagation how the conversation and attributes of a parallel branch are
+	 * derived, or {@code null} for a subgraph, sharing the conversation of its parent
 	 */
-	protected ExecutionContext(ExecutionContext parent, String name) {
-		this(parent, parent.pipeline, null, Map.of(), name);
+	protected ExecutionContext(ExecutionContext parent, String name,
+			@Nullable ExecutionContextPropagation propagation) {
+		this(parent, parent.pipeline, (propagation != null) ? propagation.initialMessages(parent) : null,
+				(propagation != null) ? propagation.attributes(parent) : Map.of(), name);
 	}
 
 	/**
@@ -215,15 +223,31 @@ public class ExecutionContext {
 	 * sharing the conversation and the pipeline of this context, and taking over its
 	 * pending resume state.
 	 * <p>
-	 * The nested context is of the same kind as this context, keeping its capabilities,
-	 * e.g. the model, tools and instructions of a {@link ModelExecutionContext}:
-	 * subclasses override this method accordingly.
+	 * The nested context is of the same kind as this context, see
+	 * {@link #nested(String, ExecutionContextPropagation)}.
 	 * @param name the name of the nested context, appended to the {@link #getPath() path}
 	 * @see #nested(ExecutionContext, ExecutionPipeline, String,
 	 * ExecutionContextPropagation)
 	 */
 	public ExecutionContext nested(String name) {
-		return new ExecutionContext(this, name);
+		return nested(name, null);
+	}
+
+	/**
+	 * Create a context nested in this one for a fragment of the same agent, sharing the
+	 * pipeline of this context and taking over its pending resume state: a subgraph,
+	 * sharing the conversation of this context, or a {@link ParallelExecution} branch,
+	 * with a conversation derived by {@code propagation}.
+	 * <p>
+	 * The nested context is of the same kind as this context, keeping its capabilities,
+	 * e.g. the model, tools and instructions of a {@link ModelExecutionContext}:
+	 * subclasses override this method accordingly.
+	 * @param name the name of the nested context, appended to the {@link #getPath() path}
+	 * @param propagation how the conversation and attributes of a parallel branch are
+	 * derived, or {@code null} for a subgraph
+	 */
+	protected ExecutionContext nested(String name, @Nullable ExecutionContextPropagation propagation) {
+		return new ExecutionContext(this, name, propagation);
 	}
 
 	/**

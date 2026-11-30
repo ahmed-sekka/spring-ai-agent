@@ -40,6 +40,11 @@ import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
  * have finished. {@link #cancel()} discards queued events and interrupts active
  * callbacks.
  *
+ * <p>
+ * Events from concurrent threads, such as {@link ParallelExecution} branches, are
+ * published one at a time so listeners and the event stream receive them in the same
+ * order.
+ *
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
@@ -61,6 +66,12 @@ final class RunPublisher {
 	private final List<ListenerSink> listenerSinks;
 
 	private final @Nullable Sink<AgentEvent> streamSink;
+
+	/**
+	 * Allows one publisher at a time, preserving event order across listeners and the
+	 * stream.
+	 */
+	private final ReentrantLock lock = new ReentrantLock();
 
 	private volatile boolean cancelled;
 
@@ -100,24 +111,34 @@ final class RunPublisher {
 	 * stream, if any. The last event of a run, {@link RunCompletedEvent},
 	 * {@link RunFailedEvent} or {@link RunInterruptedEvent}, reaches the stream once the
 	 * listeners are done with the whole run.
+	 * <p>
+	 * An interrupted thread, like the one of a cancelled branch, publishes nothing and
+	 * leaves the listeners and the stream open.
 	 * @param event the event
 	 * @throws CancellationException if the thread is interrupted, typically because the
 	 * run was {@link AgentRun#cancel() cancelled}, the interrupt flag being set again
 	 */
 	void publish(AgentEvent event) {
 		try {
-			if (this.listenersSink != null) {
-				if (!this.cancelled) {
-					this.listenersSink.send(event);
+			// Throws if the thread is interrupted, even if the lock is free
+			this.lock.lockInterruptibly();
+			try {
+				if (this.listenersSink != null) {
+					if (!this.cancelled) {
+						this.listenersSink.send(event);
+					}
+					if (isLast(event)) {
+						// The run can be cancelled as soon as the consumer receives the
+						// last event
+						completeAndAwait();
+					}
 				}
-				if (isLast(event)) {
-					// The run can be cancelled as soon as the consumer receives the
-					// last event
-					completeAndAwait();
+				if (this.streamSink != null) {
+					this.streamSink.send(event);
 				}
 			}
-			if (this.streamSink != null) {
-				this.streamSink.send(event);
+			finally {
+				this.lock.unlock();
 			}
 		}
 		catch (InterruptedException ex) {

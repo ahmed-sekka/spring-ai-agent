@@ -24,6 +24,7 @@ import org.springframework.ai.agent.ExecutionContext
 import org.springframework.ai.agent.ExecutionContextPropagation
 import org.springframework.ai.agent.InteractionRequiredException
 import org.springframework.ai.agent.ModelExecutionContext
+import org.springframework.ai.agent.SelectionPolicy
 import org.springframework.ai.agent.WeatherTools
 import org.springframework.ai.agent.attributeKey
 import org.springframework.ai.agent.graph.builtins.AgentNodes
@@ -62,6 +63,65 @@ class GraphAgentDslTests {
 		assertThat(greet.contextType).isEqualTo(ExecutionContext::class.java)
 		assertThat(agent.graph.inputType).isEqualTo(object : ParameterizedTypeReference<String>() {})
 		assertThat(agent.result("  Bob ").output()).isEqualTo("Hello Bob")
+	}
+
+	@Test
+	fun `graphAgent with a parallel node combining outputs of different types`() {
+		lateinit var stats: org.springframework.ai.graph.Node<String, Triple<Int, Int, String>>
+		val agent = graphAgent<String, Triple<Int, Int, String>> {
+			val length = node<String, Int>("length") { it.length }
+			val words = node<String, Int>("words") { it.split(" ").size }
+			val upper = node<String, String>("upper") { it.uppercase() }
+			stats = parallel("stats", SelectionPolicy.all<Any>(), length, words, upper) {
+				Triple(it[0] as Int, it[1] as Int, it[2] as String)
+			}
+			start then stats then end
+		}
+
+		assertThat(stats.outputType).isEqualTo(object : ParameterizedTypeReference<Triple<Int, Int, String>>() {})
+		assertThat(agent.result("hello world").output()).isEqualTo(Triple(11, 2, "HELLO WORLD"))
+	}
+
+	@Test
+	fun `modelGraphAgent with parallel nodes needing a model`() {
+		val chatModel = ScriptedChatModel().replyWhen("a:", "A")
+			.replyWhen("b:", "B")
+		val agent = modelGraphAgent<String, String>(chatModel) {
+			val a = node<String, String>("a") { input, ctx -> ctx.call(UserMessage("a: $input")).text.orEmpty() }
+			val b = node<String, String>("b") { input, ctx -> ctx.call(UserMessage("b: $input")).text.orEmpty() }
+			val both = parallel("both", SelectionPolicy.all(), a, b, propagation = ExecutionContextPropagation.FORKED)
+			val join = node<List<String>, String>("join") { it.joinToString("") }
+			start then both then join then end
+		}
+
+		assertThat(agent.result("x").output()).isEqualTo("AB")
+		// A branch needing a model makes the node need one
+		val ask = AgentNodes.builder("ask").inputType(String::class.java).outputType(String::class.java)
+			.actionWithModel { input, ctx -> ctx.call(UserMessage(input)).text.orEmpty() }.build()
+		assertThatIllegalStateException().isThrownBy {
+			graphAgent<String, String> {
+				val echo = node<String, String>("echo") { it }
+				start then parallel("race", SelectionPolicy.first(), ask, echo) { it.filterNotNull().first() } then end
+			}
+		}.withMessageContaining("[race]")
+	}
+
+	@Test
+	fun `graphAgent with parallel nodes selected by a policy`() {
+		val agent = graphAgent<String, String> {
+			val yes = node<String, String>("yes") { "yes" }
+			val no = node<String, String>("no") { "no" }
+			val alsoYes = node<String, String>("alsoYes") { "yes" }
+			val vote = parallel("vote", SelectionPolicy.all(), yes, no, alsoYes) { votes ->
+				votes.filterNotNull().groupingBy { it }.eachCount().maxBy { it.value }.key
+			}
+			val atLeastTwo = parallel("atLeastTwo", SelectionPolicy.first(2), yes, no, alsoYes,
+					propagation = ExecutionContextPropagation.ISOLATED)
+			val join = node<List<String>, String>("join") { it.size.toString() }
+			start then vote then atLeastTwo then join then end
+		}
+
+		assertThat(agent.result("deploy?").output()).isEqualTo("2")
 	}
 
 	@Test
