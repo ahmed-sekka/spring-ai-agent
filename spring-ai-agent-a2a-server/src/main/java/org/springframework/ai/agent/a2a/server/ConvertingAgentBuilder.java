@@ -43,6 +43,12 @@ import org.springframework.util.Assert;
  * converter}, a {@code String} becomes an artifact with a single {@link TextPart}, a
  * {@code List} becomes one artifact per element and any other value becomes an artifact
  * with a single {@link DataPart}.
+ * <p>
+ * Without an explicit {@link #resumeValueConverter resume value converter}, a single
+ * {@link TextPart} is converted to a {@code String} and a single {@link DataPart} to its
+ * data. Without an explicit {@link #interruptionPayloadConverter interruption payload
+ * converter}, a {@code String} becomes a {@link TextPart} and any other payload, except
+ * parts, a {@link DataPart}.
  *
  * @param <I> the input type of the delegate
  * @param <O> the output type of the delegate
@@ -58,6 +64,10 @@ public class ConvertingAgentBuilder<I, O> extends AbstractAgentBuilder<Convertin
 	private @Nullable BiFunction<List<Part<?>>, ExecutionContext, I> inputConverter;
 
 	private @Nullable BiFunction<O, ExecutionContext, List<Artifact>> outputConverter;
+
+	private @Nullable BiFunction<List<Part<?>>, ExecutionContext, Object> resumeValueConverter;
+
+	private @Nullable BiFunction<Object, ExecutionContext, List<Part<?>>> interruptionPayloadConverter;
 
 	ConvertingAgentBuilder(Agent<I, O> delegate) {
 		Assert.notNull(delegate, "delegate must not be null");
@@ -98,6 +108,28 @@ public class ConvertingAgentBuilder<I, O> extends AbstractAgentBuilder<Convertin
 		});
 	}
 
+	/**
+	 * Set how the parts answering an interruption of the delegate are converted to the
+	 * value it is resumed with.
+	 */
+	public ConvertingAgentBuilder<I, O> resumeValueConverter(
+			BiFunction<List<Part<?>>, ExecutionContext, Object> resumeValueConverter) {
+		Assert.notNull(resumeValueConverter, "resumeValueConverter must not be null");
+		this.resumeValueConverter = resumeValueConverter;
+		return self();
+	}
+
+	/**
+	 * Set how the payload of an interruption of the delegate is converted to the parts
+	 * asking for input.
+	 */
+	public ConvertingAgentBuilder<I, O> interruptionPayloadConverter(
+			BiFunction<Object, ExecutionContext, List<Part<?>>> interruptionPayloadConverter) {
+		Assert.notNull(interruptionPayloadConverter, "interruptionPayloadConverter must not be null");
+		this.interruptionPayloadConverter = interruptionPayloadConverter;
+		return self();
+	}
+
 	public Agent<List<Part<?>>, List<Artifact>> build() {
 		return new ConvertingAgent<>(this);
 	}
@@ -108,6 +140,16 @@ public class ConvertingAgentBuilder<I, O> extends AbstractAgentBuilder<Convertin
 
 	BiFunction<O, ExecutionContext, List<Artifact>> outputConverter() {
 		return (this.outputConverter != null) ? this.outputConverter : this::defaultOutputConverter;
+	}
+
+	BiFunction<List<Part<?>>, ExecutionContext, Object> resumeValueConverter() {
+		return (this.resumeValueConverter != null) ? this.resumeValueConverter
+				: ConvertingAgentBuilder::defaultResumeValueConverter;
+	}
+
+	BiFunction<Object, ExecutionContext, List<Part<?>>> interruptionPayloadConverter() {
+		return (this.interruptionPayloadConverter != null) ? this.interruptionPayloadConverter
+				: ConvertingAgentBuilder::defaultInterruptionPayloadConverter;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -142,16 +184,37 @@ public class ConvertingAgentBuilder<I, O> extends AbstractAgentBuilder<Convertin
 		return List.of(artifact(output));
 	}
 
+	private static Object defaultResumeValueConverter(List<Part<?>> parts, ExecutionContext context) {
+		if (parts.size() == 1) {
+			Part<?> part = parts.get(0);
+			if (part instanceof TextPart textPart) {
+				return textPart.text();
+			}
+			if (part instanceof DataPart dataPart) {
+				return dataPart.data();
+			}
+		}
+		return parts;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Part<?>> defaultInterruptionPayloadConverter(Object payload, ExecutionContext context) {
+		if (payload instanceof List<?> list && list.stream().allMatch(Part.class::isInstance)) {
+			return (List<Part<?>>) list;
+		}
+		return List.of(part(payload));
+	}
+
 	private static Artifact artifact(Object value) {
-		Part<?> part;
+		return Artifact.builder().artifactId(UUID.randomUUID().toString()).parts(part(value)).build();
+	}
+
+	private static Part<?> part(Object value) {
 		if (value instanceof CharSequence s) {
-			part = new TextPart(s.toString());
+			return new TextPart(s.toString());
 		}
-		else {
-			var jsonStructure = JSON_MAPPER.convertValue(value, Object.class);
-			part = new DataPart(jsonStructure);
-		}
-		return Artifact.builder().artifactId(UUID.randomUUID().toString()).parts(part).build();
+		var jsonStructure = JSON_MAPPER.convertValue(value, Object.class);
+		return new DataPart(jsonStructure);
 	}
 
 }

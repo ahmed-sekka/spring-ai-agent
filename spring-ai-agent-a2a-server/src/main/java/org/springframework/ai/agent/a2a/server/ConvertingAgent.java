@@ -18,6 +18,7 @@ package org.springframework.ai.agent.a2a.server;
 
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.Part;
@@ -25,6 +26,8 @@ import org.a2aproject.sdk.spec.Part;
 import org.springframework.ai.agent.AbstractAgent;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.ExecutionContext;
+import org.springframework.ai.agent.InteractionRequiredException;
+import org.springframework.ai.agent.ResumeState;
 import org.springframework.core.ParameterizedTypeReference;
 
 /**
@@ -36,7 +39,8 @@ import org.springframework.core.ParameterizedTypeReference;
  * converter} and the {@link ConvertingAgentBuilder#outputConverter() output converter} of
  * the builder, which have simple defaults.
  * <p>
- * Resumability of a {@link ConvertingAgent} is currently not supported.
+ * The delegate runs as a subagent, so run-level features, like a
+ * {@code CheckpointerFeature} making it resumable, are enabled on this agent.
  *
  * @param <I> the input type of the delegate
  * @param <O> the output type of the delegate
@@ -45,6 +49,8 @@ import org.springframework.core.ParameterizedTypeReference;
  * @see #builder(Agent)
  */
 public class ConvertingAgent<I, O> extends AbstractAgent<List<Part<?>>, List<Artifact>> {
+
+	private static final String DELEGATE = "delegate";
 
 	private static final ParameterizedTypeReference<List<Part<?>>> PARTS_TYPE_REF = new ParameterizedTypeReference<>() {
 	};
@@ -58,11 +64,17 @@ public class ConvertingAgent<I, O> extends AbstractAgent<List<Part<?>>, List<Art
 
 	private final BiFunction<O, ExecutionContext, List<Artifact>> outputConverter;
 
+	private final BiFunction<List<Part<?>>, ExecutionContext, Object> resumeValueConverter;
+
+	private final BiFunction<Object, ExecutionContext, List<Part<?>>> interruptionPayloadConverter;
+
 	ConvertingAgent(ConvertingAgentBuilder<I, O> builder) {
 		super(builder, PARTS_TYPE_REF, ARTIFACTS_TYPE_REF);
 		this.delegate = builder.delegate;
 		this.inputConverter = builder.inputConverter();
 		this.outputConverter = builder.outputConverter();
+		this.resumeValueConverter = builder.resumeValueConverter();
+		this.interruptionPayloadConverter = builder.interruptionPayloadConverter();
 	}
 
 	public static <I1, O1> ConvertingAgentBuilder<I1, O1> builder(Agent<I1, O1> delegate) {
@@ -72,14 +84,29 @@ public class ConvertingAgent<I, O> extends AbstractAgent<List<Part<?>>, List<Art
 	@Override
 	protected List<Artifact> execute(List<Part<?>> input, ExecutionContext context) {
 		I in = this.inputConverter.apply(input, context);
-		O out = this.delegate.result(in, context.getRunId()).output();
-		return this.outputConverter.apply(out, context);
+		return invokeDelegate(() -> this.delegate.nestedResult(in, context, DELEGATE).output(), context);
 	}
 
-	// TODO: currently not supported. Update class Javadoc if this evolves
 	@Override
 	protected List<Artifact> resume(ExecutionContext context) {
-		return super.resume(context);
+		context.restoreResumeState(ResumeState.class);
+		List<Part<?>> answer = context.consumeResumeValue(PARTS_TYPE_REF);
+		Object value = (answer != null ? this.resumeValueConverter.apply(answer, context) : null);
+		return invokeDelegate(() -> this.delegate.resumeNestedResult(context, DELEGATE, value).output(), context);
+	}
+
+	private List<Artifact> invokeDelegate(Supplier<O> invocation, ExecutionContext context) {
+		O output;
+		try {
+			output = invocation.get();
+		}
+		catch (InteractionRequiredException ex) {
+			InteractionRequiredException converted = new InteractionRequiredException(
+					this.interruptionPayloadConverter.apply(ex.getPayload(), context), ex.getRunId(), ex.getPath());
+			converted.initCause(ex);
+			throw converted;
+		}
+		return this.outputConverter.apply(output, context);
 	}
 
 }
