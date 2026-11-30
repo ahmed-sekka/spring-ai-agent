@@ -81,6 +81,16 @@ public class ResumeState {
 
 	private final @Nullable Usage usage;
 
+	/**
+	 * Create a resume state, see {@link #forLeaf} and {@link #forNonLeaf}.
+	 * @param serializedConversation the serialized conversation of the context of this
+	 * level
+	 * @param serializedStorage the serialized storage of the context of this level
+	 * @param child the resume state of the next nesting level, if any
+	 * @param name the name of the step of this level to resume from
+	 * @param usage the {@link ExecutionContext#getUsage() usage} of the context of this
+	 * level, if any
+	 */
 	@JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
 	public ResumeState(@JsonProperty("serializedConversation") List<JsonNode> serializedConversation,
 			@JsonProperty("serializedStorage") Map<String, JsonNode> serializedStorage,
@@ -113,10 +123,18 @@ public class ResumeState {
 		return new ResumeState(serializedConversation, serializedStorage, child, name, usage);
 	}
 
+	/**
+	 * Return the serialized {@link ExecutionContext#getConversation() conversation} of
+	 * the context of this level.
+	 */
 	public List<JsonNode> getSerializedConversation() {
 		return this.serializedConversation;
 	}
 
+	/**
+	 * Return the serialized {@link ExecutionContext#getStorage() storage} of the context
+	 * of this level.
+	 */
 	public Map<String, JsonNode> getSerializedStorage() {
 		return this.serializedStorage;
 	}
@@ -131,10 +149,16 @@ public class ResumeState {
 		return this.child;
 	}
 
+	/**
+	 * Return whether there is a resume state for the next nesting level.
+	 */
 	public boolean hasChild() {
 		return this.child != null;
 	}
 
+	/**
+	 * Return the non-hierarchical name of the step of this level to resume from.
+	 */
 	public String getName() {
 		return this.name;
 	}

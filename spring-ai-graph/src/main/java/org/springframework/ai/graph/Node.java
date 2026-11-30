@@ -76,6 +76,9 @@ public final class Node<I, O> extends BaseTransformation<I, O> {
 		return type1;
 	}
 
+	/**
+	 * Return the name of this node, unique within its graph.
+	 */
 	public String getName() {
 		return this.name;
 	}

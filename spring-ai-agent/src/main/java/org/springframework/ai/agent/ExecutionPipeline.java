@@ -322,6 +322,9 @@ public final class ExecutionPipeline {
 			return builder;
 		}
 
+		/**
+		 * Build the pipeline.
+		 */
 		public ExecutionPipeline build() {
 			return new ExecutionPipeline(null, List.copyOf(this.hooks), List.copyOf(this.listeners),
 					List.copyOf(this.interceptors), this.resumable);

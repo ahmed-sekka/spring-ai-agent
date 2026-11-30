@@ -215,7 +215,8 @@ public final class AgentNodes {
 	 * @param nodes the nodes, with unique names and the same output type
 	 * @param policy selects the nodes, and decides when to stop waiting for the other
 	 * ones
-	 * @param propagation derives the conversation of each branch
+	 * @param propagation derives the conversation of each branch, not delegating, see
+	 * {@link ParallelExecution#execute}
 	 * @throws IllegalArgumentException if there are no nodes, if their names are not
 	 * unique, or if their output types differ
 	 */
@@ -268,7 +269,8 @@ public final class AgentNodes {
 	 * @param nodes the nodes, with unique names
 	 * @param policy selects the nodes, and decides when to stop waiting for the other
 	 * ones
-	 * @param propagation derives the conversation of each branch
+	 * @param propagation derives the conversation of each branch, not delegating, see
+	 * {@link ParallelExecution#execute}
 	 * @param combiner combines the outputs of the nodes, in declaration order,
 	 * {@code null} for the nodes not selected
 	 * @param outputType the combined output type, to restore it on resume
@@ -322,10 +324,13 @@ public final class AgentNodes {
 	/**
 	 * Create a node that interrupts the run with a payload derived from its input.
 	 * <p>
-	 * On resume, execute this node again and return the supplied value of type
-	 * {@code resumeType}. The value is held by the root context, so the graph can be
-	 * rebuilt before resuming, including after a restart. Resuming requires a checkpoint
-	 * saved before this node, so it cannot be the first node of the run.
+	 * On resume, execute this node again and return the supplied value, converted to
+	 * {@code resumeType} if needed. The value is held by the context resumed with it, the
+	 * root context or the one of a subagent resumed with
+	 * {@link Agent#resumeNestedResult(ExecutionContext, String, Object)
+	 * resumeNestedResult(..)}, so the graph can be rebuilt before resuming, including
+	 * after a restart. Resuming requires a checkpoint saved before this node, so it
+	 * cannot be the first node of the run.
 	 * @see InteractionRequiredException
 	 * @see Agent#resumeResult(RunIdentification, Object)
 	 */

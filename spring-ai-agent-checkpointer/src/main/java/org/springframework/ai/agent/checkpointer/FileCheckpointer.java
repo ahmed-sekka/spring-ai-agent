@@ -62,6 +62,10 @@ public class FileCheckpointer implements Checkpointer {
 
 	private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
+	/**
+	 * Create a checkpointer storing its files in the given directory, created if needed.
+	 * @throws UncheckedIOException if the directory cannot be created
+	 */
 	public FileCheckpointer(File checkpointDir) {
 		this.checkpointDir = checkpointDir.toPath();
 		try {

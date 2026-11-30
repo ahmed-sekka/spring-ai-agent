@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 
+/**
+ * A2A client test support, like the
+ * {@link org.springframework.ai.agent.a2a.test.client.ExpectingClient} asserting the
+ * events received from a remote agent.
+ */
 @NullMarked
 package org.springframework.ai.agent.a2a.test.client;
 

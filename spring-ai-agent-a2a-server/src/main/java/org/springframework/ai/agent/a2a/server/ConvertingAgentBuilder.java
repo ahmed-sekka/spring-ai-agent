@@ -37,18 +37,20 @@ import org.springframework.util.Assert;
 /**
  * Builder of {@link ConvertingAgent}.
  * <p>
- * Without an explicit {@link #inputConverter input converter}, a single {@link TextPart}
- * is converted to a {@code String} and a single {@link DataPart} is converted to the
- * input type of the delegate. Without an explicit {@link #outputConverter output
- * converter}, a {@code String} becomes an artifact with a single {@link TextPart}, a
- * {@code List} becomes one artifact per element and any other value becomes an artifact
- * with a single {@link DataPart}.
+ * Without an explicit {@link #inputConverter(BiFunction) input converter}, a single
+ * {@link TextPart} is converted to a {@code String} if it is the input type of the
+ * delegate, and a single {@link DataPart} is converted to the input type of the delegate.
+ * Without an explicit {@link #outputConverter(BiFunction) output converter}, a
+ * {@code String} becomes an artifact with a single {@link TextPart}, a {@code List}
+ * becomes one artifact per element and any other value becomes an artifact with a single
+ * {@link DataPart}.
  * <p>
- * Without an explicit {@link #resumeValueConverter resume value converter}, a single
- * {@link TextPart} is converted to a {@code String} and a single {@link DataPart} to its
- * data. Without an explicit {@link #interruptionPayloadConverter interruption payload
- * converter}, a {@code String} becomes a {@link TextPart} and any other payload, except
- * parts, a {@link DataPart}.
+ * Without an explicit {@link #resumeValueConverter(BiFunction) resume value converter}, a
+ * single {@link TextPart} is converted to a {@code String}, a single {@link DataPart} to
+ * its data, and other parts are left as is. Without an explicit
+ * {@link #interruptionPayloadConverter(BiFunction) interruption payload converter}, a
+ * {@code String} becomes a {@link TextPart} and any other payload, except parts, a
+ * {@link DataPart}.
  *
  * @param <I> the input type of the delegate
  * @param <O> the output type of the delegate
@@ -130,6 +132,9 @@ public class ConvertingAgentBuilder<I, O> extends AbstractAgentBuilder<Convertin
 		return self();
 	}
 
+	/**
+	 * Build the {@link ConvertingAgent}.
+	 */
 	public Agent<List<Part<?>>, List<Artifact>> build() {
 		return new ConvertingAgent<>(this);
 	}

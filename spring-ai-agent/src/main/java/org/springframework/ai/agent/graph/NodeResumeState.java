@@ -45,6 +45,16 @@ public class NodeResumeState extends ResumeState {
 	 */
 	private final JsonNode serializedNodeOutput;
 
+	/**
+	 * Create a node resume state, see {@link #forLeaf}.
+	 * @param serializedConversation the serialized conversation of the context of the
+	 * graph
+	 * @param serializedStorage the serialized storage of the context of the graph
+	 * @param nodeName the name of the last node that completed
+	 * @param serializedNodeOutput the serialized output of that node
+	 * @param usage the {@link org.springframework.ai.agent.ExecutionContext#getUsage()
+	 * usage} of the context of the graph, if any
+	 */
 	@JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
 	public NodeResumeState(@JsonProperty("serializedConversation") List<JsonNode> serializedConversation,
 			@JsonProperty("serializedStorage") Map<String, JsonNode> serializedStorage,
@@ -64,6 +74,10 @@ public class NodeResumeState extends ResumeState {
 		return new NodeResumeState(serializedConversation, serializedStorage, nodeName, serializedNodeOutput, usage);
 	}
 
+	/**
+	 * Return the serialized output of the last node that completed, from which the walk
+	 * resumes.
+	 */
 	public JsonNode getSerializedNodeOutput() {
 		return this.serializedNodeOutput;
 	}

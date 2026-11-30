@@ -72,6 +72,11 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 		this.endNode = output;
 	}
 
+	/**
+	 * Start building a graph, possibly with conditional edges or cycles, by its input
+	 * type, then its output type, and finally its edges.
+	 * @see #sequence(Node)
+	 */
 	public static PartialBuilder builder() {
 		return new PartialBuilder();
 	}
@@ -107,14 +112,24 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 		this.contextType = Node.mostSpecificContextType(this.contextType, node.getContextType(), "Node '" + name + "'");
 	}
 
+	/**
+	 * Return the start pseudo-node of this graph, emitting the input of the graph.
+	 */
 	public Node<I, I> getStartNode() {
 		return this.startNode;
 	}
 
+	/**
+	 * Return the end pseudo-node of this graph, consuming the output of the graph.
+	 */
 	public Node<O, O> getEndNode() {
 		return this.endNode;
 	}
 
+	/**
+	 * Return an unmodifiable view of the nodes of this graph, including its start and end
+	 * pseudo-nodes.
+	 */
 	public Collection<Node<?, ?>> getNodes() {
 		return Collections.unmodifiableCollection(this.nodes.values());
 	}
@@ -155,48 +170,80 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 		return this.contextType;
 	}
 
+	/**
+	 * First stage of the graph builder, created by {@link Graph#builder()}, to declare
+	 * the input type.
+	 */
 	public static final class PartialBuilder {
 
+		/**
+		 * Declare the input type of the graph.
+		 */
 		public <I> PartialBuilderWithInputType<I> inputType(Class<I> clazz) {
 			return inputType(ParameterizedTypeReference.forType(clazz));
 		}
 
+		/**
+		 * Declare the generic input type of the graph.
+		 */
 		public <I> PartialBuilderWithInputType<I> inputType(ParameterizedTypeReference<I> inputType) {
 			return new PartialBuilderWithInputType<>(inputType);
 		}
 
 	}
 
+	/**
+	 * Second stage of the graph builder, to declare the output type.
+	 */
 	public static final class PartialBuilderWithInputType<I> {
 
 		private final ParameterizedTypeReference<I> inputType;
 
+		/**
+		 * Create a builder stage for a graph with the given input type.
+		 */
 		public PartialBuilderWithInputType(ParameterizedTypeReference<I> inputType) {
 			this.inputType = inputType;
 		}
 
+		/**
+		 * Declare the output type of the graph.
+		 */
 		public <O> PartialBuilderWithOutputType<I, O> outputType(Class<O> outputType) {
 			return outputType(ParameterizedTypeReference.forType(outputType));
 		}
 
+		/**
+		 * Declare the generic output type of the graph.
+		 */
 		public <O> PartialBuilderWithOutputType<I, O> outputType(ParameterizedTypeReference<O> outputType) {
 			return new PartialBuilderWithOutputType<>(this.inputType, outputType);
 		}
 
 	}
 
+	/**
+	 * Last stage of the graph builder, to declare the edges.
+	 */
 	public static final class PartialBuilderWithOutputType<I, O> {
 
 		private final ParameterizedTypeReference<I> inputType;
 
 		private final ParameterizedTypeReference<O> outputType;
 
+		/**
+		 * Create a builder stage for a graph with the given input and output types.
+		 */
 		public PartialBuilderWithOutputType(ParameterizedTypeReference<I> inputType,
 				ParameterizedTypeReference<O> outputType) {
 			this.inputType = inputType;
 			this.outputType = outputType;
 		}
 
+		/**
+		 * Build the graph whose edges are declared by {@code callback}, the outgoing
+		 * edges of a node being tested in the order they are declared.
+		 */
 		public Graph<I, O> build(Consumer<GraphBuilder<I, O>> callback) {
 			GraphBuilder<I, O> wiring = new GraphBuilder<>(this.inputType, this.outputType);
 			callback.accept(wiring);
@@ -205,34 +252,67 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 
 	}
 
+	/**
+	 * Declares the edges of a graph, adding their source and destination nodes to it.
+	 *
+	 * @param <I> the input type of the graph
+	 * @param <O> the output type of the graph
+	 */
 	public static class GraphBuilder<I, O> {
 
+		/**
+		 * The start pseudo-node of the graph, the source of its first edges.
+		 */
 		public final Node<I, I> start;
 
+		/**
+		 * The end pseudo-node of the graph, the destination of its last edges.
+		 */
 		public final Node<O, O> end;
 
 		private final Graph<I, O> graph;
 
+		/**
+		 * Create a builder for a graph with the given input and output types.
+		 */
 		public GraphBuilder(ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputType) {
 			this.start = Node.sentinelNode("start");
 			this.end = Node.sentinelNode("end");
 			this.graph = new Graph<>(inputType, outputType, this.start, this.end);
 		}
 
+		/**
+		 * Add an unconditional edge, without transformation.
+		 */
 		public <T> GraphBuilder<I, O> edge(Node<?, T> from, Node<T, ?> to) {
 			return this.edge(from, to, null, null);
 		}
 
+		/**
+		 * Add an edge taken if {@code condition} accepts the output of {@code from},
+		 * without transformation.
+		 */
 		public <T> GraphBuilder<I, O> conditionalEdge(Node<?, T> from, Node<T, ?> to,
 				@Nullable Predicate<T> condition) {
 			return this.edge(from, to, condition, null);
 		}
 
+		/**
+		 * Add an unconditional edge, applying {@code transformer} to the output of
+		 * {@code from} to craft the input of {@code to}.
+		 */
 		public <F, T> GraphBuilder<I, O> transformingEdge(Node<?, F> from, Node<T, ?> to,
 				@Nullable Function<F, T> transformer) {
 			return this.edge(from, to, null, transformer);
 		}
 
+		/**
+		 * Add an edge, see {@link Edge#getCondition()} and {@link Edge#getTransformer()}.
+		 * @throws IllegalStateException if the edge starts from the end node or leads to
+		 * the start node, if the graph already contains another node with the name of
+		 * {@code source} or {@code destination}, or if their context types are
+		 * incompatible with the ones of the other nodes
+		 */
 		public <F, T> GraphBuilder<I, O> edge(Node<?, F> source, Node<T, ?> destination,
 				@Nullable Predicate<F> condition, @Nullable Function<F, T> transformer) {
 			this.graph.addNode(source);
@@ -265,10 +345,16 @@ public final class Graph<I, O> extends BaseTransformation<I, O> {
 		private SequencePartialBuilder() {
 		}
 
+		/**
+		 * Declare the input type of the graph.
+		 */
 		public <I> SequenceBuilder<I, I> inputType(Class<I> inputType) {
 			return inputType(ParameterizedTypeReference.forType(inputType));
 		}
 
+		/**
+		 * Declare the generic input type of the graph.
+		 */
 		public <I> SequenceBuilder<I, I> inputType(ParameterizedTypeReference<I> inputType) {
 			return new SequenceBuilder<>(inputType, List.of(), inputType, null);
 		}

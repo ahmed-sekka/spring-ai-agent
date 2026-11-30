@@ -112,6 +112,9 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 		this.timeout = builder.timeout;
 	}
 
+	/**
+	 * Create a builder for an agent calling the remote agent of the given agent card.
+	 */
 	public static A2ANativeRemoteAgentBuilder builder(AgentCard agentCard) {
 		return new A2ANativeRemoteAgentBuilder(agentCard);
 	}
@@ -134,7 +137,10 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 	/**
 	 * Exposes resume logic accepting parts as a protected method, so that other classes
 	 * (like {@link A2ARemoteAgent}) can interpret the resume value as they see fit and
-	 * <em>then</em> call this with parts.
+	 * <em>then</em> call this with parts. The resume state must already be restored.
+	 * @param answer the parts answering the task that asked for input
+	 * @param context the context of the agent
+	 * @return the artifacts of the completed task
 	 */
 	protected List<Artifact> resumeWithParts(List<Part<?>> answer, ExecutionContext context) {
 		String taskId = context.getStorage().get(TASK_ID);

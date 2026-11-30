@@ -49,6 +49,10 @@ public class ToolsContext {
 
 	private final List<ToolCallback> toolCallbacks;
 
+	/**
+	 * Create a context with the given tools, resolved by name.
+	 * @param toolCallbacks the tools, copied
+	 */
 	public ToolsContext(List<ToolCallback> toolCallbacks) {
 		this.toolCallbacks = List.copyOf(toolCallbacks);
 		this.toolCallbackResolver = new StaticToolCallbackResolver(this.toolCallbacks);
@@ -94,6 +98,9 @@ public class ToolsContext {
 		return tcb.call(arguments, new ToolContext(Map.of(ExecutionContext.KEY, context)));
 	}
 
+	/**
+	 * Return the tools, as an immutable list.
+	 */
 	public List<ToolCallback> getToolCallbacks() {
 		return this.toolCallbacks;
 	}

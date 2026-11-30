@@ -102,6 +102,7 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * @param pipeline the pipeline of the agent
 	 * @param body the execution of the agent, publishing its events with the given
 	 * pipeline bound to the run
+	 * @return the started run
 	 * @see Body
 	 * @see AgentListener
 	 */
@@ -163,8 +164,9 @@ public final class AgentRun<O> implements AutoCloseable {
 	 * Whether the given exception, or the interrupt status of the current thread, tells
 	 * that the run was {@link #cancel() cancelled} or {@link #close() closed}.
 	 * <p>
-	 * Only an {@link InterruptedException} or the {@link RunCancellationException} of the
-	 * publisher are cancellations: an {@link java.io.InterruptedIOException} like a
+	 * Only an {@link InterruptedException} or a {@link RunCancellationException}, thrown
+	 * by the {@link RunPublisher} or a {@link ParallelExecution}, are cancellations: an
+	 * {@link java.io.InterruptedIOException} like a
 	 * {@link java.net.SocketTimeoutException}, or a
 	 * {@link java.util.concurrent.CancellationException} thrown by the code of the run,
 	 * is a failure unless the thread is interrupted.

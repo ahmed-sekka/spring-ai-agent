@@ -47,6 +47,10 @@ import org.springframework.util.Assert;
  * Conversation updates must be append-only. The private conversations of subagents and
  * agent system instructions are not persisted.
  *
+ * <p>
+ * Enable it on the top-level agent: invoking a subagent with this feature enabled fails,
+ * since its run hooks would not be invoked.
+ *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov

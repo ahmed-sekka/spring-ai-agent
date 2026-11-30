@@ -38,6 +38,11 @@ public class SimpleModelAccessor implements ModelAccessor {
 
 	private final ChatModel chatModel;
 
+	/**
+	 * Create an accessor delegating to the given chat model.
+	 * @param chatModel the chat model performing the calls and providing the default
+	 * options
+	 */
 	public SimpleModelAccessor(ChatModel chatModel) {
 		this.chatModel = chatModel;
 	}

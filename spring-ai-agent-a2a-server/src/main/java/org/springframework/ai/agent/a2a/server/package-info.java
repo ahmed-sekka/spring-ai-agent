@@ -14,6 +14,13 @@
  * limitations under the License.
  */
 
+/**
+ * Server-side A2A support: expose a Spring AI {@link org.springframework.ai.agent.Agent}
+ * as an A2A agent with
+ * {@link org.springframework.ai.agent.a2a.server.AgentExecutorAdapter}, in the types of
+ * the protocol, or in the domain types of the application by wrapping it with a
+ * {@link org.springframework.ai.agent.a2a.server.ConvertingAgent}.
+ */
 @NullMarked
 package org.springframework.ai.agent.a2a.server;
 

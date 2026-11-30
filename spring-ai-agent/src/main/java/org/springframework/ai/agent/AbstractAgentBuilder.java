@@ -41,6 +41,9 @@ public abstract class AbstractAgentBuilder<B extends AbstractAgentBuilder<B>> {
 
 	private @Nullable String description;
 
+	/**
+	 * Create a builder without name, description, attributes or features.
+	 */
 	protected AbstractAgentBuilder() {
 		this.pipelineBuilder = ExecutionPipeline.builder();
 		this.attributes = new LinkedHashMap<>();

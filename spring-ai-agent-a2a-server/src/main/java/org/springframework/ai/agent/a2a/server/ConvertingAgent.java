@@ -35,9 +35,12 @@ import org.springframework.core.ParameterizedTypeReference;
  * parts of the incoming message are converted to the input of the delegate, and its
  * output is converted to artifacts.
  * <p>
- * Conversions are done with the {@link ConvertingAgentBuilder#inputConverter() input
- * converter} and the {@link ConvertingAgentBuilder#outputConverter() output converter} of
- * the builder, which have simple defaults.
+ * Conversions are done with the {@link ConvertingAgentBuilder#inputConverter(BiFunction)
+ * input converter} and the {@link ConvertingAgentBuilder#outputConverter(BiFunction)
+ * output converter} of the builder, and for an interruption of the delegate with its
+ * {@link ConvertingAgentBuilder#interruptionPayloadConverter(BiFunction) interruption
+ * payload converter} and {@link ConvertingAgentBuilder#resumeValueConverter(BiFunction)
+ * resume value converter}, which have simple defaults.
  * <p>
  * The delegate runs as a subagent, so run-level features, like a
  * {@code CheckpointerFeature} making it resumable, are enabled on this agent.
@@ -77,6 +80,9 @@ public class ConvertingAgent<I, O> extends AbstractAgent<List<Part<?>>, List<Art
 		this.interruptionPayloadConverter = builder.interruptionPayloadConverter();
 	}
 
+	/**
+	 * Create a builder for an agent exposing the given delegate.
+	 */
 	public static <I1, O1> ConvertingAgentBuilder<I1, O1> builder(Agent<I1, O1> delegate) {
 		return new ConvertingAgentBuilder<>(delegate);
 	}

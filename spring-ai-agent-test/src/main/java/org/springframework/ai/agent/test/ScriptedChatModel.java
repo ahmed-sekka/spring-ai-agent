@@ -51,7 +51,6 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
- * @since 0.8.0
  */
 public class ScriptedChatModel implements ChatModel {
 

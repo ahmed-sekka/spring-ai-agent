@@ -29,6 +29,10 @@ import org.a2aproject.sdk.spec.AgentInterface;
 public class InProcessClientTransportProvider
 		implements ClientTransportProvider<InProcessClientTransport, InProcessClientTransportConfig> {
 
+	/**
+	 * The transport protocol of the in-process transport, to declare in the interfaces of
+	 * the agent card.
+	 */
 	public static final String PROTOCOL = "INPROCESS";
 
 	@Override

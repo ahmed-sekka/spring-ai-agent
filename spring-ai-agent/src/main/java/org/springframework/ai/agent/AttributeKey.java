@@ -46,6 +46,9 @@ public record AttributeKey<T>(String name, Class<T> type) {
 		Assert.notNull(type, "type must not be null");
 	}
 
+	/**
+	 * Create a key with the given name and value type.
+	 */
 	public static <T> AttributeKey<T> of(String name, Class<T> type) {
 		return new AttributeKey<>(name, type);
 	}

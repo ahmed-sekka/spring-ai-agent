@@ -37,10 +37,9 @@ import org.springframework.util.Assert;
  * are converted back to the output type.
  * <p>
  * The conversion is achieved via two conversion (bi)functions. It is important to note
- * that the {@link #inputConverter} function is not typed with {@code I} but rather with
+ * that the input converter function is not typed with {@code I} but rather with
  * {@code Object} because it is used not only to convert input, but also any resume value
  * (whose type can be different from {@code I}).
- * <p>
  *
  * @param <I> the input type of the agent
  * @param <O> the output type of the agent
@@ -64,6 +63,9 @@ public class A2ARemoteAgent<I, O> extends AbstractAgent<I, O> {
 		this.nativeAgent = nativeAgent;
 	}
 
+	/**
+	 * Start building an agent calling the remote agent of the given agent card.
+	 */
 	public static PartialBuilderWithClient builder(AgentCard agentCard) {
 		return new PartialBuilderWithClient(agentCard);
 	}
@@ -92,7 +94,7 @@ public class A2ARemoteAgent<I, O> extends AbstractAgent<I, O> {
 		Assert.state(answer != null, "No value to resume the remote agent with");
 
 		List<Part<?>> parts = this.inputConverter.apply(answer, context);
-		// calling the package visible resumeWithParts() method is important
+		// calling the protected resumeWithParts() method is important
 		// We don't want to call nativeAgent.resume() b/c we're doing the resumeState
 		// consumption ourselves
 		List<Artifact> artifacts = this.nativeAgent.resumeWithParts(parts, context);

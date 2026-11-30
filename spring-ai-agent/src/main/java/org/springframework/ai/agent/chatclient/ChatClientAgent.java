@@ -290,6 +290,9 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 			return new Builder<>(this, Prompt.class, Function.identity(), this.outputType);
 		}
 
+		/**
+		 * Build the agent.
+		 */
 		public ChatClientAgent<I, O> build() {
 			return new ChatClientAgent<>(this);
 		}

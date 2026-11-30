@@ -61,6 +61,10 @@ import org.jspecify.annotations.Nullable;
  */
 public class InProcessClientTransport implements ClientTransport {
 
+	/**
+	 * The key of the {@link ServerCallContext} state holding the headers of the
+	 * {@link ClientCallContext}.
+	 */
 	public static final String HEADERS_KEY = "headers";
 
 	private final RequestHandler handler;
@@ -69,6 +73,10 @@ public class InProcessClientTransport implements ClientTransport {
 
 	private final AgentCard agentCard;
 
+	/**
+	 * Create a transport delegating to the handler of the given configuration, for the
+	 * given agent card.
+	 */
 	public InProcessClientTransport(InProcessClientTransportConfig config, AgentCard agentCard) {
 		this.config = config;
 		this.agentCard = agentCard;

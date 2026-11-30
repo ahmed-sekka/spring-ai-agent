@@ -30,10 +30,16 @@ import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
  */
 public record ToolResult(ToolCall toolCall, String result) {
 
+	/**
+	 * Return the identifier of the tool call.
+	 */
 	public String id() {
 		return this.toolCall.id();
 	}
 
+	/**
+	 * Return the name of the tool called.
+	 */
 	public String name() {
 		return this.toolCall.name();
 	}

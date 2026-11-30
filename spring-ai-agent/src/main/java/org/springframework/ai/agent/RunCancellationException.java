@@ -19,9 +19,10 @@ package org.springframework.ai.agent;
 import java.util.concurrent.CancellationException;
 
 /**
- * Thrown by the {@link RunPublisher} of a {@link AgentRun#cancel() cancelled} run, so
- * that a {@link CancellationException} thrown by the code of the run, like a cancelled
- * future, is a failure rather than a cancellation, see
+ * Thrown by the {@link RunPublisher} or a {@link ParallelExecution} of a
+ * {@link AgentRun#cancel() cancelled} run, whose thread is interrupted, so that a
+ * {@link CancellationException} thrown by the code of the run, like a cancelled future,
+ * is a failure rather than a cancellation, see
  * {@link AgentRun#isCancellation(Throwable)}.
  *
  * @author Sebastien Deleuze

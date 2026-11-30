@@ -176,8 +176,16 @@ public interface Agent<I, O> {
 	 * resuming the subagent without input, from the resume state pending on the parent
 	 * context, typically from the {@link AbstractAgent#resume(ExecutionContext) resume}
 	 * method of an agent wrapping it.
+	 * @param parentContext the context of the outer agent or graph node, with a pending
+	 * resume state
+	 * @param name the name of the nested context, appended to the
+	 * {@link ExecutionContext#getPath() path} of {@code parentContext}
+	 * @param propagation how the nested context is derived from {@code parentContext}
 	 * @param value the value the subagent is resumed with, or {@code null} for the one of
 	 * the run
+	 * @return the result of the subagent
+	 * @throws InteractionRequiredException if the agent requires another human
+	 * interaction
 	 * @throws IllegalStateException if the parent context has no pending resume state, or
 	 * if this agent has run hooks
 	 */

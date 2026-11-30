@@ -24,6 +24,8 @@ import org.springframework.core.ParameterizedTypeReference;
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
+ * @param <I> the input type
+ * @param <O> the output type
  */
 public abstract class BaseTransformation<I, O> {
 
@@ -31,15 +33,24 @@ public abstract class BaseTransformation<I, O> {
 
 	private final ParameterizedTypeReference<O> outputType;
 
+	/**
+	 * Create a transformation with the given input and output types.
+	 */
 	protected BaseTransformation(ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputType) {
 		this.inputType = inputType;
 		this.outputType = outputType;
 	}
 
+	/**
+	 * Return the type of input this transformation consumes.
+	 */
 	public ParameterizedTypeReference<I> getInputType() {
 		return this.inputType;
 	}
 
+	/**
+	 * Return the type of output this transformation produces.
+	 */
 	public ParameterizedTypeReference<O> getOutputType() {
 		return this.outputType;
 	}

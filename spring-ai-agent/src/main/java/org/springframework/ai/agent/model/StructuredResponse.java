@@ -43,18 +43,31 @@ public record StructuredResponse<T>(AssistantMessage message, @Nullable T value)
 				"null value is only acceptable if tool calls are present");
 	}
 
+	/**
+	 * Return whether the message has tool calls, in which case it has no value.
+	 */
 	public boolean hasToolCalls() {
 		return this.message.hasToolCalls();
 	}
 
+	/**
+	 * Return the tool calls of the message.
+	 */
 	public List<ToolCall> getToolCalls() {
 		return this.message.getToolCalls();
 	}
 
+	/**
+	 * Create a response with the given message, which has tool calls, and no value.
+	 */
 	public StructuredResponse(AssistantMessage message) {
 		this(message, null);
 	}
 
+	/**
+	 * Return the parsed value.
+	 * @throws IllegalArgumentException if the message has tool calls, so no value
+	 */
 	public T value() {
 		Assert.notNull(this.value, "value is assumed to be non-null");
 		return this.value;

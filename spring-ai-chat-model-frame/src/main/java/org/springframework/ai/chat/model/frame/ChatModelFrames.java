@@ -185,6 +185,7 @@ public final class ChatModelFrames {
 	/**
 	 * The deltas of a response chunk, skipping the complete content of a block whose
 	 * deltas were already emitted.
+	 * @param chunk the response chunk
 	 * @param blocks the blocks of the stream so far
 	 */
 	private static List<ChatModelFrame> deltas(ChatResponse chunk, Blocks blocks) {

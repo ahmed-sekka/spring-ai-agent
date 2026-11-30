@@ -33,14 +33,16 @@ import org.springframework.util.Assert;
 /**
  * The list of messages exchanged with model(s) during a run, owned by an
  * {@link ExecutionContext} and shared with the {@link ExecutionContext#nested(String)
- * nested} contexts of its subgraphs. A subagent always has a conversation of its own,
- * derived from the parent one according to an {@link ExecutionContextPropagation}.
+ * nested} contexts of its subgraphs. A subagent, like a
+ * {@link org.springframework.ai.agent.ParallelExecution parallel} branch, always has a
+ * conversation of its own, derived from the parent one according to an
+ * {@link ExecutionContextPropagation}.
  * <p>
  * Each {@link #appendMessages(ExecutionContext, List) appended} message is published as a
  * {@link MessageEvent}, with the path of the context appending it, in the order the
  * messages are appended. Updates of the main conversation of a run, the one of its root
  * context, also go through the {@link ConversationInterceptor}s of the run, while the
- * private conversations of subagents are not intercepted.
+ * private conversations of subagents and parallel branches are not intercepted.
  * <p>
  * Updates are serialized, so that concurrent appends are never lost, while reads never
  * block.
@@ -60,7 +62,7 @@ public class Conversation {
 	/**
 	 * Create the conversation owned by the given context, typically by the context
 	 * itself: the main conversation of the run for a root context, a private one for the
-	 * context of a subagent.
+	 * context of a subagent or of a parallel branch.
 	 * @param context the context owning the conversation
 	 * @param initialMessages the messages the conversation starts with
 	 */

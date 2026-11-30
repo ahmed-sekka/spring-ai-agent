@@ -31,15 +31,27 @@ public class RunException extends RuntimeException {
 
 	private final RunIdentification runId;
 
+	/**
+	 * Create an exception for the failure of the given run.
+	 * @param runId the identification of the failed run
+	 */
 	public RunException(RunIdentification runId) {
 		this.runId = runId;
 	}
 
+	/**
+	 * Create an exception for the failure of the given run, with the given cause.
+	 * @param runId the identification of the failed run
+	 * @param cause the cause of the failure
+	 */
 	public RunException(RunIdentification runId, Throwable cause) {
 		super(cause);
 		this.runId = runId;
 	}
 
+	/**
+	 * Return the identification of the failed run.
+	 */
 	public RunIdentification getRunId() {
 		return this.runId;
 	}

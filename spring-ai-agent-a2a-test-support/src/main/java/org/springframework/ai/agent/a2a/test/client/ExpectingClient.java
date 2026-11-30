@@ -45,8 +45,9 @@ import org.jspecify.annotations.Nullable;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * An A2A {@link Client} that applies pre-recorded assertions to the events it receives,
- * and follows the task until a terminal state is reached or a timeout occurs.
+ * A wrapper of an A2A {@link Client} that applies pre-recorded assertions, in order, to
+ * the events it receives, and follows the task until a message is received, the task
+ * reaches a final or interrupted state, or a timeout of 5 seconds occurs.
  * <p>
  * Create one instance per span of interactions with a task, up to the point where control
  * returns to the caller. To test a resumption, create a second instance with the task id
@@ -70,15 +71,27 @@ public class ExpectingClient implements AutoCloseable {
 
 	private @Nullable String taskId;
 
+	/**
+	 * Create an instance sending messages with the given client for the given task, if
+	 * any, typically to resume it.
+	 */
 	public ExpectingClient(Client client, @Nullable String taskId) {
 		this.client = client;
 		this.taskId = taskId;
 	}
 
+	/**
+	 * Create an instance sending messages with the given client for a new task.
+	 */
 	public ExpectingClient(Client client) {
 		this(client, null);
 	}
 
+	/**
+	 * Send a user message with the given parts, and wait for the expectations to be
+	 * satisfied.
+	 * @throws AssertionError if an expectation is not satisfied
+	 */
 	public void whenWeSend(List<Part<?>> parts) {
 		this.client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(parts).taskId(this.taskId).build(),
 				List.of(this.consumer), null);
@@ -101,25 +114,42 @@ public class ExpectingClient implements AutoCloseable {
 		}
 	}
 
+	/**
+	 * Variant of {@link #whenWeSend(List)} sending a single {@link TextPart}.
+	 */
 	public void whenWeSend(String text) {
 		this.whenWeSend(List.of(new TextPart(text)));
 	}
 
+	/**
+	 * Expect the next event to be a {@link MessageEvent} satisfying the given assertions.
+	 */
 	public ExpectingClient expectToReceiveMessageEvent(Consumer<MessageEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(MessageEvent.class, expectation, false));
 		return this;
 	}
 
+	/**
+	 * Expect the next event to be a {@link TaskEvent} satisfying the given assertions.
+	 */
 	public ExpectingClient expectToReceiveTaskEvent(Consumer<TaskEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskEvent.class, expectation, false));
 		return this;
 	}
 
+	/**
+	 * Expect the next event to be a {@link TaskUpdateEvent} satisfying the given
+	 * assertions.
+	 */
 	public ExpectingClient expectToReceiveTaskUpdateEvent(Consumer<TaskUpdateEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskUpdateEvent.class, expectation, false));
 		return this;
 	}
 
+	/**
+	 * Expect the next event to be a {@link TaskUpdateEvent} of the status of the task,
+	 * satisfying the given assertions.
+	 */
 	public ExpectingClient expectToReceiveTaskStatusUpdateEvent(
 			BiConsumer<TaskUpdateEvent, TaskStatusUpdateEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskUpdateEvent.class, taskUpdateEvent -> {
@@ -129,6 +159,10 @@ public class ExpectingClient implements AutoCloseable {
 		return this;
 	}
 
+	/**
+	 * Expect the next event to be a {@link TaskUpdateEvent} of an artifact of the task,
+	 * satisfying the given assertions.
+	 */
 	public ExpectingClient expectToReceiveTaskArtifactUpdateEvent(
 			BiConsumer<TaskUpdateEvent, TaskArtifactUpdateEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskUpdateEvent.class, taskUpdateEvent -> {
@@ -138,21 +172,37 @@ public class ExpectingClient implements AutoCloseable {
 		return this;
 	}
 
+	/**
+	 * Expect a {@link MessageEvent} satisfying the given assertions, skipping the events
+	 * that don't.
+	 */
 	public ExpectingClient expectToEventuallyReceiveMessageEvent(Consumer<MessageEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(MessageEvent.class, expectation, true));
 		return this;
 	}
 
+	/**
+	 * Expect a {@link TaskEvent} satisfying the given assertions, skipping the events
+	 * that don't.
+	 */
 	public ExpectingClient expectToEventuallyReceiveTaskEvent(Consumer<TaskEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskEvent.class, expectation, true));
 		return this;
 	}
 
+	/**
+	 * Expect a {@link TaskUpdateEvent} satisfying the given assertions, skipping the
+	 * events that don't.
+	 */
 	public ExpectingClient expectToEventuallyReceiveTaskUpdateEvent(Consumer<TaskUpdateEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskUpdateEvent.class, expectation, true));
 		return this;
 	}
 
+	/**
+	 * Expect a {@link TaskUpdateEvent} of the status of the task satisfying the given
+	 * assertions, skipping the events that don't.
+	 */
 	public ExpectingClient expectToEventuallyReceiveTaskStatusUpdateEvent(
 			BiConsumer<TaskUpdateEvent, TaskStatusUpdateEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskUpdateEvent.class, taskUpdateEvent -> {
@@ -162,6 +212,10 @@ public class ExpectingClient implements AutoCloseable {
 		return this;
 	}
 
+	/**
+	 * Expect a {@link TaskUpdateEvent} of an artifact of the task satisfying the given
+	 * assertions, skipping the events that don't.
+	 */
 	public ExpectingClient expectToEventuallyReceiveTaskArtifactUpdateEvent(
 			BiConsumer<TaskUpdateEvent, TaskArtifactUpdateEvent> expectation) {
 		this.assertionsInOrder.add(new EventAssertion<>(TaskUpdateEvent.class, taskUpdateEvent -> {
@@ -176,6 +230,9 @@ public class ExpectingClient implements AutoCloseable {
 		this.client.close();
 	}
 
+	/**
+	 * Return the id of the task, received or given on creation, if any.
+	 */
 	public @Nullable String getTaskId() {
 		return this.taskId;
 	}

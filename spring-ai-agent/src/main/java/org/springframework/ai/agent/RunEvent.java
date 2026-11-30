@@ -60,7 +60,8 @@ public sealed interface RunEvent extends AgentEvent {
 	}
 
 	/**
-	 * A run that failed, published right before the exception is thrown to the caller.
+	 * A run that failed, published right before the exception is thrown to the caller,
+	 * unless the run was {@link AgentRun#cancel() cancelled}.
 	 *
 	 * @param path the path of the root context of the run
 	 * @param error the exception thrown to the caller

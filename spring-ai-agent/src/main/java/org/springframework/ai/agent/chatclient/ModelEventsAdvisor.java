@@ -60,12 +60,19 @@ import org.springframework.util.Assert;
  */
 public class ModelEventsAdvisor implements CallAdvisor, StreamAdvisor {
 
+	/**
+	 * The order of this advisor, inside the tool loop.
+	 */
 	public static final int DEFAULT_ORDER = Ordered.LOWEST_PRECEDENCE - 1000;
 
 	private final ExecutionContext context;
 
 	private final AtomicReference<List<Message>> pendingInput;
 
+	/**
+	 * Create an advisor publishing the model events of the given context, through its
+	 * pipeline.
+	 */
 	public ModelEventsAdvisor(ExecutionContext context) {
 		this(context, List.of());
 	}

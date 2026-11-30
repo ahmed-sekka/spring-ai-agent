@@ -37,7 +37,8 @@ public sealed interface ConversationEvent extends AgentEvent {
 	 * @param path the path of the context appending the message
 	 * @param message the message
 	 * @param mainConversation whether the message is appended to the main conversation of
-	 * the run, rather than to the private conversation of a subagent
+	 * the run, rather than to the private conversation of a subagent or of a parallel
+	 * branch
 	 */
 	record MessageEvent(String path, Message message, boolean mainConversation) implements ConversationEvent {
 	}

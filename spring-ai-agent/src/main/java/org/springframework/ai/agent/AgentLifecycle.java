@@ -65,7 +65,7 @@ public final class AgentLifecycle {
 	 * events around its execution.
 	 * @param context the context of the agent, root or nested
 	 * @param input the input of the agent, published with the {@link AgentStartedEvent},
-	 * {@code null} when resuming
+	 * {@code null} or ignored when resuming
 	 * @param body the execution of the agent, returning its output
 	 * @return the output of the agent
 	 * @throws InteractionRequiredException if the agent requires a human interaction
@@ -120,7 +120,7 @@ public final class AgentLifecycle {
 	 * @throws InteractionRequiredException if the agent requires a human interaction
 	 * @throws IllegalStateException if the pipeline has {@link RunHook run hooks}, which
 	 * are only invoked for the top-level agent of a run, or if the factory does not
-	 * create the context of a subagent, with a parent and a conversation of its own
+	 * create the context of a subagent, with a parent and a pipeline of its own
 	 */
 	public static <O> AgentRunResult<O> nested(ExecutionPipeline pipeline, ExecutionContextPropagation propagation,
 			Function<ExecutionPipeline, ExecutionContext> contextFactory, @Nullable Object input,

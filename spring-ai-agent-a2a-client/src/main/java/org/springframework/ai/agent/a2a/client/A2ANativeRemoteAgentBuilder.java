@@ -50,17 +50,29 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 
 	protected Duration timeout = Duration.ofMinutes(5);
 
+	/**
+	 * Create a builder for the remote agent of the given agent card.
+	 */
 	public A2ANativeRemoteAgentBuilder(AgentCard agentCard) {
 		Assert.notNull(agentCard, "agentCard must not be null");
 		this.agentCard = agentCard;
 	}
 
+	/**
+	 * Customize the builder of the A2A clients, which uses the JSON-RPC transport by
+	 * default, replacing any previous customizer.
+	 */
 	public A2ANativeRemoteAgentBuilder configureClient(Consumer<ClientBuilder> clientBuilderCustomizer) {
 		Assert.notNull(clientBuilderCustomizer, "clientBuilderCustomizer must not be null");
 		this.clientBuilderCustomizer = clientBuilderCustomizer;
 		return self();
 	}
 
+	/**
+	 * Customize the configuration of the A2A clients, replacing any previous customizer.
+	 * Its streaming flag is overridden, since a streaming and a non-streaming client are
+	 * built, used depending on whether the model is asked to stream its responses.
+	 */
 	public A2ANativeRemoteAgentBuilder configureClientConfig(
 			Consumer<ClientConfig.Builder> clientConfigBuilderCustomizer) {
 		Assert.notNull(clientConfigBuilderCustomizer, "clientConfigBuilderCustomizer must not be null");
@@ -68,6 +80,9 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 		return self();
 	}
 
+	/**
+	 * Set how long to wait for the remote agent to end its task, 5 minutes by default.
+	 */
 	public A2ANativeRemoteAgentBuilder timeout(Duration timeout) {
 		Assert.notNull(timeout, "timeout must not be null");
 		this.timeout = timeout;
@@ -84,6 +99,10 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 		return this.agentCard.description();
 	}
 
+	/**
+	 * Build the agent, with its A2A clients.
+	 * @throws IllegalStateException if the A2A clients cannot be built
+	 */
 	public A2ANativeRemoteAgent build() {
 		try {
 			ClientBuilder clientBuilder = Client.builder(this.agentCard)

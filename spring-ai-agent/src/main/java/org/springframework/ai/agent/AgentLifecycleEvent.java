@@ -62,7 +62,8 @@ public sealed interface AgentLifecycleEvent extends AgentEvent {
 	}
 
 	/**
-	 * An agent that failed, published before the exception propagates.
+	 * An agent that failed, published before the exception propagates, unless the run was
+	 * {@link AgentRun#cancel() cancelled}.
 	 *
 	 * @param path the path of the context of the agent
 	 * @param error the exception the agent failed with

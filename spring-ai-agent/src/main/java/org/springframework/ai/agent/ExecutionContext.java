@@ -259,6 +259,9 @@ public class ExecutionContext {
 		return (map.get(KEY) instanceof ExecutionContext context ? context : null);
 	}
 
+	/**
+	 * Return the identification of the run, shared by all the contexts of the run.
+	 */
 	public RunIdentification getRunId() {
 		return this.runId;
 	}
@@ -278,6 +281,10 @@ public class ExecutionContext {
 		return this.modelStreaming;
 	}
 
+	/**
+	 * Return the conversation of this context, shared with the parent context for a
+	 * subgraph, or of its own for a subagent or a parallel branch.
+	 */
 	public Conversation getConversation() {
 		return this.conversation;
 	}

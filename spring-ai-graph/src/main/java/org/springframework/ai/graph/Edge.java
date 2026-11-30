@@ -50,29 +50,47 @@ public final class Edge<F, T> {
 		this.transformer = transformer;
 	}
 
+	/**
+	 * Create an edge, see {@link #getCondition()} and {@link #getTransformer()}.
+	 */
 	public static <F2, T2> Edge<F2, T2> of(Node<?, F2> source, Node<T2, ?> destination,
 			@Nullable Predicate<F2> condition, @Nullable Function<F2, T2> transformer) {
 		return new Edge<>(source, destination, condition, transformer);
 	}
 
+	/**
+	 * Create an unconditional edge with the given transformer.
+	 */
 	public static <F2, T2> Edge<F2, T2> transformer(Node<?, F2> source, Node<T2, ?> destination,
 			Function<F2, T2> transformer) {
 		return new Edge<>(source, destination, null, transformer);
 	}
 
+	/**
+	 * Create an edge with the given condition, without transformation.
+	 */
 	public static <SAME> Edge<SAME, SAME> predicate(Node<?, SAME> source, Node<SAME, ?> destination,
 			@Nullable Predicate<SAME> condition) {
 		return of(source, destination, condition, null);
 	}
 
+	/**
+	 * Create an unconditional edge, without transformation.
+	 */
 	public static <SAME> Edge<SAME, SAME> of(Node<?, SAME> source, Node<SAME, ?> destination) {
 		return predicate(source, destination, null);
 	}
 
+	/**
+	 * Return the source node of this edge.
+	 */
 	public Node<?, F> getSource() {
 		return this.source;
 	}
 
+	/**
+	 * Return the destination node of this edge.
+	 */
 	public Node<T, ?> getDestination() {
 		return this.destination;
 	}

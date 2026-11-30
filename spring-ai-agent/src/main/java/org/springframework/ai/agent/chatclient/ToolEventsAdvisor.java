@@ -47,10 +47,17 @@ import org.springframework.ai.tool.ToolCallback;
  */
 public class ToolEventsAdvisor implements CallAdvisor, StreamAdvisor {
 
+	/**
+	 * The order of this advisor, before the {@link ToolCallingAdvisor}.
+	 */
 	public static final int DEFAULT_ORDER = ToolCallingAdvisor.DEFAULT_ORDER - 100;
 
 	private final ExecutionContext context;
 
+	/**
+	 * Create an advisor running the tool calls of the requests through the interceptors
+	 * of the given context, and publishing their events through its pipeline.
+	 */
 	public ToolEventsAdvisor(ExecutionContext context) {
 		this.context = context;
 	}

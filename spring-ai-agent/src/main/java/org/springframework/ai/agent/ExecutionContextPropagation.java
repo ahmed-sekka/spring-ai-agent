@@ -232,6 +232,9 @@ public final class ExecutionContextPropagation {
 			return attribute(key, parent -> value);
 		}
 
+		/**
+		 * Build the context propagation.
+		 */
 		public ExecutionContextPropagation build() {
 			return new ExecutionContextPropagation(this.messages, this.completion, this.attributes);
 		}

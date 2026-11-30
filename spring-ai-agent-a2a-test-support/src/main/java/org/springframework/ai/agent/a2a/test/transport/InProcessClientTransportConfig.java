@@ -35,18 +35,32 @@ public class InProcessClientTransportConfig extends ClientTransportConfig<InProc
 
 	private User user = UnauthenticatedUser.INSTANCE;
 
+	/**
+	 * Create a configuration delegating calls to the given handler, on behalf of an
+	 * {@link UnauthenticatedUser} unless {@link #setUser(User) set} otherwise.
+	 */
 	public InProcessClientTransportConfig(RequestHandler requestHandler) {
 		this.requestHandler = Objects.requireNonNull(requestHandler, "requestHandler must not be null");
 	}
 
+	/**
+	 * Return the handler that calls are delegated to.
+	 */
 	public RequestHandler getRequestHandler() {
 		return this.requestHandler;
 	}
 
+	/**
+	 * Return the user on whose behalf calls are made.
+	 */
 	public User getUser() {
 		return this.user;
 	}
 
+	/**
+	 * Set the user on whose behalf calls are made.
+	 * @return this configuration, for chaining
+	 */
 	public InProcessClientTransportConfig setUser(User user) {
 		this.user = Objects.requireNonNull(user, "user must not be null");
 		return this;

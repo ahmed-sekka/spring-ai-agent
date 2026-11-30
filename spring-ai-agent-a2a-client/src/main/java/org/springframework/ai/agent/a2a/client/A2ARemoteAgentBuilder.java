@@ -75,17 +75,28 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 		this.outputConverter = outputConverter;
 	}
 
+	/**
+	 * Set how long to wait for the remote agent to end its task.
+	 * @see A2ANativeRemoteAgentBuilder#timeout(Duration)
+	 */
 	public A2ARemoteAgentBuilder<I, O> timeout(Duration timeout) {
 		Assert.notNull(timeout, "timeout must not be null");
 		this.nativeBuilder.timeout(timeout);
 		return self();
 	}
 
+	/**
+	 * Customize the builder of the A2A clients.
+	 * @see A2ANativeRemoteAgentBuilder#configureClient(Consumer)
+	 */
 	public A2ARemoteAgentBuilder<I, O> configureClient(Consumer<ClientBuilder> clientBuilderCustomizer) {
 		this.nativeBuilder.configureClient(clientBuilderCustomizer);
 		return self();
 	}
 
+	/**
+	 * Build the agent, wrapping an {@link A2ANativeRemoteAgent}.
+	 */
 	public Agent<I, O> build() {
 		A2ANativeRemoteAgent underlying = this.nativeBuilder.build();
 		return new A2ARemoteAgent<>(this, underlying, this.inputConverter, this.outputConverter);
@@ -143,14 +154,24 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 		}
 	}
 
+	/**
+	 * First stage of the builder, setting the input type and converter.
+	 */
 	public static class PartialBuilderWithClient {
 
 		protected final A2ANativeRemoteAgentBuilder nativeBuilder;
 
+		/**
+		 * Create a builder for the remote agent of the given agent card.
+		 */
 		public PartialBuilderWithClient(AgentCard agentCard) {
 			this.nativeBuilder = A2ANativeRemoteAgent.builder(agentCard);
 		}
 
+		/**
+		 * Variant of {@link #inputConverter(ParameterizedTypeReference, BiFunction)} with
+		 * a {@code Class} type.
+		 */
 		public <I> PartialBuilderWithInputType<I> inputConverter(Class<I> inputType,
 				BiFunction<Object, ExecutionContext, List<Part<?>>> inputConverter) {
 			Assert.notNull(inputType, "inputType must not be null");
@@ -158,6 +179,10 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 			return this.inputConverter(ParameterizedTypeReference.forType(inputType), inputConverter);
 		}
 
+		/**
+		 * Set the input type, and how the input, or a value the agent is resumed with, is
+		 * converted to the parts of the message sent to the remote agent.
+		 */
 		public <I> PartialBuilderWithInputType<I> inputConverter(ParameterizedTypeReference<I> inputType,
 				BiFunction<Object, ExecutionContext, List<Part<?>>> inputConverter) {
 			Assert.notNull(inputType, "inputType must not be null");
@@ -165,18 +190,32 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 			return new PartialBuilderWithInputType<I>(this.nativeBuilder, inputType, inputConverter);
 		}
 
+		/**
+		 * Variant of {@link #inputType(ParameterizedTypeReference)} with a {@code Class}
+		 * type.
+		 */
 		public <I> PartialBuilderWithInputType<I> inputType(Class<I> inputType) {
 			Assert.notNull(inputType, "inputType must not be null");
 			return inputConverter(ParameterizedTypeReference.forType(inputType),
 					A2ARemoteAgentBuilder::defaultInputConverter);
 		}
 
+		/**
+		 * Set the input type, with the default input converter: a {@code String} becomes
+		 * a {@link TextPart}, any other value a {@link DataPart}, and each element of an
+		 * {@link Iterable} becomes a part of its own.
+		 */
 		public <I> PartialBuilderWithInputType<I> inputType(ParameterizedTypeReference<I> inputType) {
 			return inputConverter(inputType, A2ARemoteAgentBuilder::defaultInputConverter);
 		}
 
 	}
 
+	/**
+	 * Second stage of the builder, setting the output type and converter.
+	 *
+	 * @param <I> the input type of the agent
+	 */
 	public static class PartialBuilderWithInputType<I> {
 
 		protected final A2ANativeRemoteAgentBuilder nativeBuilder;
@@ -185,6 +224,9 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 
 		protected final BiFunction<Object, ExecutionContext, List<Part<?>>> inputConverter;
 
+		/**
+		 * Create a builder with the given native builder, input type and input converter.
+		 */
 		public PartialBuilderWithInputType(A2ANativeRemoteAgentBuilder nativeBuilder,
 				ParameterizedTypeReference<I> inputType,
 				BiFunction<Object, ExecutionContext, List<Part<?>>> inputConverter) {
@@ -196,11 +238,20 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 			this.inputConverter = inputConverter;
 		}
 
+		/**
+		 * Variant of {@link #outputType(ParameterizedTypeReference)} with a {@code Class}
+		 * type.
+		 */
 		public <O> A2ARemoteAgentBuilder<I, O> outputType(Class<O> outputType) {
 			Assert.notNull(outputType, "outputType must not be null");
 			return this.outputType(ParameterizedTypeReference.forType(outputType));
 		}
 
+		/**
+		 * Set the output type, which must be {@code String}, with the default output
+		 * converter returning the text of the single {@link TextPart} of the single
+		 * artifact of the task.
+		 */
 		public <O> A2ARemoteAgentBuilder<I, O> outputType(ParameterizedTypeReference<O> outputType) {
 			Assert.notNull(outputType, "outputType must not be null");
 			// A bit weird to only accept a single type, but this keeps the builder API
@@ -212,11 +263,20 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 			return this.outputConverter(outputType, A2ARemoteAgentBuilder::defaultOutputConverter);
 		}
 
+		/**
+		 * Variant of {@link #outputElementType(ParameterizedTypeReference)} with a
+		 * {@code Class} type.
+		 */
 		public <E> A2ARemoteAgentBuilder<I, List<E>> outputElementType(Class<E> outputElementType) {
 			Assert.notNull(outputElementType, "outputElementType must not be null");
 			return this.outputElementType(ParameterizedTypeReference.forType(outputElementType));
 		}
 
+		/**
+		 * Set a {@code List} output type, whose element type must be {@code String}, with
+		 * the default element converter returning the text of the single {@link TextPart}
+		 * of each artifact of the task.
+		 */
 		public <E> A2ARemoteAgentBuilder<I, List<E>> outputElementType(
 				ParameterizedTypeReference<E> outputElementType) {
 			Assert.notNull(outputElementType, "outputElementType must not be null");
@@ -225,6 +285,10 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 			return this.outputElementConverter(outputElementType, A2ARemoteAgentBuilder::defaultOutputElementConverter);
 		}
 
+		/**
+		 * Variant of {@link #outputConverter(ParameterizedTypeReference, BiFunction)}
+		 * with a {@code Class} type.
+		 */
 		public <O> A2ARemoteAgentBuilder<I, O> outputConverter(Class<O> outputType,
 				BiFunction<List<Artifact>, ExecutionContext, O> outputConverter) {
 			Assert.notNull(outputType, "outputType must not be null");
@@ -232,6 +296,10 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 			return this.outputConverter(ParameterizedTypeReference.forType(outputType), outputConverter);
 		}
 
+		/**
+		 * Set the output type, and how the artifacts of the task are converted to the
+		 * output.
+		 */
 		public <O> A2ARemoteAgentBuilder<I, O> outputConverter(ParameterizedTypeReference<O> outputType,
 				BiFunction<List<Artifact>, ExecutionContext, O> outputConverter) {
 			Assert.notNull(outputType, "outputType must not be null");
@@ -240,6 +308,11 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 					outputConverter);
 		}
 
+		/**
+		 * Variant of
+		 * {@link #outputElementConverter(ParameterizedTypeReference, BiFunction)} with a
+		 * {@code Class} type.
+		 */
 		public <E> A2ARemoteAgentBuilder<I, List<E>> outputElementConverter(Class<E> outputElementType,
 				BiFunction<Artifact, ExecutionContext, E> outputElementConverter) {
 			Assert.notNull(outputElementType, "outputElementType must not be null");
@@ -248,6 +321,10 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 					outputElementConverter);
 		}
 
+		/**
+		 * Set a {@code List} output type, and how each artifact of the task is converted
+		 * to an element of the output.
+		 */
 		public <E> A2ARemoteAgentBuilder<I, List<E>> outputElementConverter(
 				ParameterizedTypeReference<E> outputElementType,
 				BiFunction<Artifact, ExecutionContext, E> outputElementConverter) {

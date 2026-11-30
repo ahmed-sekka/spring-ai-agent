@@ -64,6 +64,10 @@ public class SerializableStorage {
 
 	private final JsonMapper jsonMapper;
 
+	/**
+	 * Create an empty storage.
+	 * @param jsonMapper the mapper serializing and deserializing the values
+	 */
 	public SerializableStorage(JsonMapper jsonMapper) {
 		this.jsonMapper = jsonMapper;
 	}
@@ -194,18 +198,30 @@ public class SerializableStorage {
 			this.type = type;
 		}
 
+		/**
+		 * Create a key with the given name and value type.
+		 */
 		public static <T> Key<T> of(String name, Class<T> type) {
 			return new Key<>(name, ParameterizedTypeReference.forType(type));
 		}
 
+		/**
+		 * Create a key with the given name and generic value type.
+		 */
 		public static <T> Key<T> of(String name, ParameterizedTypeReference<T> type) {
 			return new Key<>(name, type);
 		}
 
+		/**
+		 * Return the name of the key, identifying it.
+		 */
 		public String name() {
 			return this.name;
 		}
 
+		/**
+		 * Return the type of the values associated with the key.
+		 */
 		public ParameterizedTypeReference<T> type() {
 			return this.type;
 		}
