@@ -891,7 +891,7 @@ class AgentRunTests {
 	@Test
 	void closeInterruptsAListenerBlockedInItsCallback() throws Exception {
 		CountDownLatch blocked = new CountDownLatch(1);
-		AtomicBoolean interrupted = new AtomicBoolean();
+		CountDownLatch interrupted = new CountDownLatch(1);
 		Agent<String, String> agent = ModelGraphAgent
 			.builder(ToolCallLoop.create(), new ScriptedChatModel().reply("Sunny"))
 			.listener(AgentListener.of(RunStartedEvent.class, event -> {
@@ -900,7 +900,7 @@ class AgentRunTests {
 					Thread.sleep(60_000);
 				}
 				catch (InterruptedException ex) {
-					interrupted.set(true);
+					interrupted.countDown();
 					Thread.currentThread().interrupt();
 				}
 			}))
@@ -916,7 +916,8 @@ class AgentRunTests {
 			// consumer
 			assertTimeoutPreemptively(Duration.ofSeconds(5), run::close);
 		}
-		assertThat(interrupted).isTrue();
+		// Cancelling interrupts the listener without waiting for it to return
+		assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
 	}
 
 	private static void consume(AgentRun<?> run, String view) throws Exception {
