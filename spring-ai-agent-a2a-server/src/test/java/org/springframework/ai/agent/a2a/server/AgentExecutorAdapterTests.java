@@ -77,7 +77,7 @@ import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransport;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportConfig;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportProvider;
 import org.springframework.ai.agent.chatclient.TurnHook;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.agent.serialization.SerializableStorage.Key;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
@@ -432,7 +432,7 @@ class AgentExecutorAdapterTests {
 					.name("happy %d!".formatted(age))
 					.parts(List.of(new TextPart("Happy birthday!")))
 					.build());
-			}).enable(new CheckpointerFeature()).build();
+			}).enable(new CheckpointFeature()).build();
 
 			Client client = clientTalkingTo(agent, true);
 			String taskId = null;
@@ -485,7 +485,7 @@ class AgentExecutorAdapterTests {
 		@Test
 		void convertingAgentTriggeringInterruption() throws Exception {
 			Agent<List<Part<?>>, List<Artifact>> agent = ConvertingAgent.builder(ConvertingAgentTests.birthdayAgent())
-				.enable(new CheckpointerFeature())
+				.enable(new CheckpointFeature())
 				.build();
 
 			Client client = clientTalkingTo(agent, true);

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent.checkpointer;
+package org.springframework.ai.agent.checkpoint;
 
 import java.util.List;
 import java.util.Map;
@@ -36,7 +36,7 @@ import org.springframework.ai.graph.Node;
 import org.springframework.util.Assert;
 
 /**
- * {@link Feature} for checkpoint recovery through a {@link Checkpointer}.
+ * {@link Feature} for checkpoint recovery through a {@link CheckpointStore}.
  *
  * <p>
  * Saves a {@link ResumeState} after each successful graph node or completed chat client
@@ -64,30 +64,30 @@ import org.springframework.util.Assert;
  * @see org.springframework.ai.agent.graph.NodeInterceptor
  * @see org.springframework.ai.agent.chatclient.TurnHook
  */
-public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInterceptor {
+public class CheckpointFeature implements Feature, RunHook, TurnHook, NodeInterceptor {
 
 	/**
 	 * The feature snapshotting the run, only set on the root context of each run it
 	 * started.
 	 */
-	private static final AttributeKey<CheckpointerFeature> ACTIVE = AttributeKey
-		.of(CheckpointerFeature.class.getName() + ".active", CheckpointerFeature.class);
+	private static final AttributeKey<CheckpointFeature> ACTIVE = AttributeKey
+		.of(CheckpointFeature.class.getName() + ".active", CheckpointFeature.class);
 
-	private final Checkpointer checkpointer;
+	private final CheckpointStore checkpointStore;
 
 	/**
-	 * Create a feature persisting snapshots with the given checkpointer.
+	 * Create a feature persisting snapshots with the given checkpoint store.
 	 */
-	public CheckpointerFeature(Checkpointer checkpointer) {
-		this.checkpointer = checkpointer;
+	public CheckpointFeature(CheckpointStore checkpointStore) {
+		this.checkpointStore = checkpointStore;
 	}
 
 	/**
 	 * Create a feature persisting snapshots in memory, with an
-	 * {@link InMemoryCheckpointer}.
+	 * {@link InMemoryCheckpointStore}.
 	 */
-	public CheckpointerFeature() {
-		this.checkpointer = new InMemoryCheckpointer();
+	public CheckpointFeature() {
+		this.checkpointStore = new InMemoryCheckpointStore();
 	}
 
 	@Override
@@ -99,9 +99,9 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 
 	@Override
 	public void onRunStart(ExecutionContext context) {
-		Assert.state(context.getAttribute(ACTIVE) == null, "Only one CheckpointerFeature can be enabled on an agent");
+		Assert.state(context.getAttribute(ACTIVE) == null, "Only one CheckpointFeature can be enabled on an agent");
 		context.setAttribute(ACTIVE, this);
-		ResumeState snapshot = this.checkpointer.getLatestSnapshot(context.getRunId());
+		ResumeState snapshot = this.checkpointStore.getLatestSnapshot(context.getRunId());
 		if (snapshot != null) {
 			context.setResumeState(snapshot);
 		}
@@ -110,7 +110,7 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 	@Override
 	public void onRunCompletion(Object output, ExecutionContext context) {
 		if (startedRun(context)) {
-			this.checkpointer.delete(context.getRunId());
+			this.checkpointStore.delete(context.getRunId());
 		}
 	}
 
@@ -143,7 +143,7 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 			state = ResumeState.forNonLeaf(parentNodeName, serializedConversation, serializedStorage, state,
 					context.getUsage(), serializedContextInput);
 		}
-		this.checkpointer.save(context.getRunId(), state);
+		this.checkpointStore.save(context.getRunId(), state);
 	}
 
 	@Override
@@ -186,7 +186,7 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 			state = ResumeState.forNonLeaf(parentContextName, serializedConversation, serializedStorage, state,
 					context.getUsage(), serializedInput(context));
 		}
-		this.checkpointer.save(context.getRunId(), state);
+		this.checkpointStore.save(context.getRunId(), state);
 	}
 
 	private static JsonNode serializedInput(ExecutionContext context) {

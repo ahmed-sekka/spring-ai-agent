@@ -17,11 +17,11 @@
 /**
  * Crash recovery of agent runs, by persisting
  * {@link org.springframework.ai.agent.ResumeState} snapshots with a
- * {@link org.springframework.ai.agent.checkpointer.Checkpointer}.
+ * {@link org.springframework.ai.agent.checkpoint.CheckpointStore}.
  *
- * @see org.springframework.ai.agent.checkpointer.CheckpointerFeature
+ * @see org.springframework.ai.agent.checkpoint.CheckpointFeature
  */
 @NullMarked
-package org.springframework.ai.agent.checkpointer;
+package org.springframework.ai.agent.checkpoint;
 
 import org.jspecify.annotations.NullMarked;

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent.checkpointer;
+package org.springframework.ai.agent.checkpoint;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,57 +34,57 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * @author Sebastien Deleuze
  */
-class FileCheckpointerTests {
+class FileCheckpointStoreTests {
 
 	@Test
 	void returnsTheLatestSnapshot(@TempDir Path dir) {
-		FileCheckpointer checkpointer = new FileCheckpointer(dir.toFile());
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(dir.toFile());
 		RunIdentification runId = RunIdentification.random();
 
-		checkpointer.save(runId, snapshot("first"));
-		checkpointer.save(runId, snapshot("second"));
+		checkpointStore.save(runId, snapshot("first"));
+		checkpointStore.save(runId, snapshot("second"));
 
-		assertThat(checkpointer.getLatestSnapshot(runId)).extracting(ResumeState::getName).isEqualTo("second");
+		assertThat(checkpointStore.getLatestSnapshot(runId)).extracting(ResumeState::getName).isEqualTo("second");
 	}
 
 	@Test
 	void lookupDoesNotCreateAFile(@TempDir Path dir) throws IOException {
-		FileCheckpointer checkpointer = new FileCheckpointer(dir.toFile());
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(dir.toFile());
 
-		assertThat(checkpointer.getLatestSnapshot(RunIdentification.random())).isNull();
+		assertThat(checkpointStore.getLatestSnapshot(RunIdentification.random())).isNull();
 		assertThat(filesIn(dir)).isEmpty();
 	}
 
 	@Test
 	void idsDoNotSelectAPathOutsideOfTheDirectory(@TempDir Path dir) throws IOException {
 		Path checkpoints = Files.createDirectory(dir.resolve("checkpoints"));
-		FileCheckpointer checkpointer = new FileCheckpointer(checkpoints.toFile());
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(checkpoints.toFile());
 		RunIdentification runId = new RunIdentification("../../escaped", "../escaped");
 
-		checkpointer.save(runId, snapshot("step"));
+		checkpointStore.save(runId, snapshot("step"));
 
 		assertThat(filesIn(dir)).containsExactly(checkpoints);
 		assertThat(filesIn(checkpoints)).singleElement()
 			.satisfies(file -> assertThat(file.getFileName().toString()).matches("[0-9a-f]{64}-[0-9a-f]{64}\\.json"));
-		assertThat(checkpointer.getLatestSnapshot(runId)).extracting(ResumeState::getName).isEqualTo("step");
+		assertThat(checkpointStore.getLatestSnapshot(runId)).extracting(ResumeState::getName).isEqualTo("step");
 	}
 
 	@Test
 	void runsDoNotShareAFile(@TempDir Path dir) {
-		FileCheckpointer checkpointer = new FileCheckpointer(dir.toFile());
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(dir.toFile());
 
-		checkpointer.save(new RunIdentification("a-b", "c"), snapshot("first"));
+		checkpointStore.save(new RunIdentification("a-b", "c"), snapshot("first"));
 
-		assertThat(checkpointer.getLatestSnapshot(new RunIdentification("a", "b-c"))).isNull();
+		assertThat(checkpointStore.getLatestSnapshot(new RunIdentification("a", "b-c"))).isNull();
 	}
 
 	@Test
 	void leavesNoTemporaryFile(@TempDir Path dir) throws IOException {
-		FileCheckpointer checkpointer = new FileCheckpointer(dir.toFile());
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(dir.toFile());
 		RunIdentification runId = RunIdentification.random();
 
-		checkpointer.save(runId, snapshot("first"));
-		checkpointer.save(runId, snapshot("second"));
+		checkpointStore.save(runId, snapshot("first"));
+		checkpointStore.save(runId, snapshot("second"));
 
 		assertThat(filesIn(dir)).singleElement()
 			.satisfies(file -> assertThat(file.getFileName().toString()).endsWith(".json"));
@@ -92,17 +92,17 @@ class FileCheckpointerTests {
 
 	@Test
 	void deletesTheSnapshotOfARun(@TempDir Path dir) throws IOException {
-		FileCheckpointer checkpointer = new FileCheckpointer(dir.toFile());
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(dir.toFile());
 		RunIdentification runId = RunIdentification.random();
 		RunIdentification otherRunId = RunIdentification.random();
-		checkpointer.save(runId, snapshot("first"));
-		checkpointer.save(otherRunId, snapshot("other"));
+		checkpointStore.save(runId, snapshot("first"));
+		checkpointStore.save(otherRunId, snapshot("other"));
 
-		checkpointer.delete(runId);
-		checkpointer.delete(RunIdentification.random());
+		checkpointStore.delete(runId);
+		checkpointStore.delete(RunIdentification.random());
 
-		assertThat(checkpointer.getLatestSnapshot(runId)).isNull();
-		assertThat(checkpointer.getLatestSnapshot(otherRunId)).extracting(ResumeState::getName).isEqualTo("other");
+		assertThat(checkpointStore.getLatestSnapshot(runId)).isNull();
+		assertThat(checkpointStore.getLatestSnapshot(otherRunId)).extracting(ResumeState::getName).isEqualTo("other");
 		assertThat(filesIn(dir)).hasSize(1);
 	}
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent.checkpointer;
+package org.springframework.ai.agent.checkpoint;
 
 import org.jspecify.annotations.Nullable;
 
@@ -23,13 +23,13 @@ import org.springframework.ai.agent.RunIdentification;
 
 /**
  * Store and retrieve the {@link ResumeState} snapshots of agent runs, see
- * {@link CheckpointerFeature}.
+ * {@link CheckpointFeature}.
  *
  * @author Eric Bottard
  * @author Sebastien Deleuze
  * @author Christian Tzolov
  */
-public interface Checkpointer {
+public interface CheckpointStore {
 
 	/**
 	 * Save a (possibly hierarchical) {@link ResumeState} pertaining to a given

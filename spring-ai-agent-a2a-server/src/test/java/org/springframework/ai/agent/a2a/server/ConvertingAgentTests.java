@@ -34,7 +34,7 @@ import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
 import org.springframework.ai.agent.RunIdentification;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.serialization.SerializableStorage.Key;
@@ -145,7 +145,7 @@ class ConvertingAgentTests {
 	@Test
 	void resumeAnInterruptedDelegate() {
 		Agent<List<Part<?>>, List<Artifact>> agent = ConvertingAgent.builder(birthdayAgent())
-			.enable(new CheckpointerFeature())
+			.enable(new CheckpointFeature())
 			.build();
 
 		InteractionRequiredException ex = assertThatExceptionOfType(InteractionRequiredException.class)
@@ -164,7 +164,7 @@ class ConvertingAgentTests {
 	@Test
 	void resumeAnInterruptedDelegateAsynchronously() throws Exception {
 		Agent<List<Part<?>>, List<Artifact>> agent = ConvertingAgent.builder(birthdayAgent())
-			.enable(new CheckpointerFeature())
+			.enable(new CheckpointFeature())
 			.build();
 
 		AgentEvent last = null;
@@ -188,7 +188,7 @@ class ConvertingAgentTests {
 		Agent<List<Part<?>>, List<Artifact>> agent = ConvertingAgent.builder(birthdayAgent())
 			.resumeValueConverter((parts, ctx) -> Integer.parseInt(((TextPart) parts.get(0)).text().trim()) + 1)
 			.interruptionPayloadConverter((payload, ctx) -> parts(new TextPart("Q: " + payload)))
-			.enable(new CheckpointerFeature())
+			.enable(new CheckpointFeature())
 			.build();
 		RunIdentification runId = RunIdentification.random();
 

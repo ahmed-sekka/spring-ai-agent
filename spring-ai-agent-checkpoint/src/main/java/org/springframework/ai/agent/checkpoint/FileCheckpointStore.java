@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent.checkpointer;
+package org.springframework.ai.agent.checkpoint;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,8 +38,8 @@ import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunIdentification;
 
 /**
- * File-based {@link Checkpointer} storing the latest {@link ResumeState} snapshot of each
- * run as JSON.
+ * File-based {@link CheckpointStore} storing the latest {@link ResumeState} snapshot of
+ * each run as JSON.
  *
  * <p>
  * File names are derived from hashed session and run identifiers. Saves replace the
@@ -56,17 +56,18 @@ import org.springframework.ai.agent.RunIdentification;
  * @see #save(RunIdentification, ResumeState)
  * @see #delete(RunIdentification)
  */
-public class FileCheckpointer implements Checkpointer {
+public class FileCheckpointStore implements CheckpointStore {
 
 	private final Path checkpointDir;
 
 	private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
 	/**
-	 * Create a checkpointer storing its files in the given directory, created if needed.
+	 * Create a checkpoint store keeping its files in the given directory, created if
+	 * needed.
 	 * @throws UncheckedIOException if the directory cannot be created
 	 */
-	public FileCheckpointer(File checkpointDir) {
+	public FileCheckpointStore(File checkpointDir) {
 		this.checkpointDir = checkpointDir.toPath();
 		try {
 			Files.createDirectories(this.checkpointDir);

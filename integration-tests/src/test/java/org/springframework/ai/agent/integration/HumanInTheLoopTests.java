@@ -27,10 +27,10 @@ import org.springframework.ai.agent.AgentEvent;
 import org.springframework.ai.agent.AgentRun;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.RunEvent.RunInterruptedEvent;
-import org.springframework.ai.agent.checkpointer.Checkpointer;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
-import org.springframework.ai.agent.checkpointer.FileCheckpointer;
-import org.springframework.ai.agent.checkpointer.InMemoryCheckpointer;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointStore;
+import org.springframework.ai.agent.checkpoint.FileCheckpointStore;
+import org.springframework.ai.agent.checkpoint.InMemoryCheckpointStore;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.test.ScriptedChatModel;
@@ -46,10 +46,10 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * asks a human to approve it. The run is resumed later with the answer, possibly by
  * another instance of the application.
  * <p>
- * The {@link CheckpointerFeature} persists the progress, here in files with a
- * {@link FileCheckpointer}, so the nodes executed before the interruption, like the model
- * call writing the draft, are not executed again. The answer is typed: it becomes the
- * output of the interrupt node.
+ * The {@link CheckpointFeature} persists the progress, here in files with a
+ * {@link FileCheckpointStore}, so the nodes executed before the interruption, like the
+ * model call writing the draft, are not executed again. The answer is typed: it becomes
+ * the output of the interrupt node.
  * <p>
  * With a {@link Agent#result(Object) synchronous run}, the interruption is thrown as an
  * {@link InteractionRequiredException}. With an {@link Agent#run(Object) asynchronous
@@ -68,16 +68,17 @@ class HumanInTheLoopTests {
 
 	@Test
 	void approveADraftAfterARestart() {
-		Checkpointer checkpointer = new FileCheckpointer(this.checkpoints.toFile());
+		CheckpointStore checkpointStore = new FileCheckpointStore(this.checkpoints.toFile());
 
 		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
-			.isThrownBy(() -> publisher(checkpointer).result("spring").output())
+			.isThrownBy(() -> publisher(checkpointStore).result("spring").output())
 			.actual();
 		// Ask a human: the payload is the question
 		assertThat(e.getPayload()).isEqualTo("Publish 'Petals wake, spring is here'?");
 
 		// ... and resume with the answer, with an agent built again like after a restart
-		Approval approval = publisher(checkpointer).resumeResult(e.getRunId(), new Approval(true, "Lovely")).output();
+		Approval approval = publisher(checkpointStore).resumeResult(e.getRunId(), new Approval(true, "Lovely"))
+			.output();
 		assertThat(approval).isEqualTo(new Approval(true, "Lovely"));
 		// The draft was not written again
 		assertThat(this.chatModel.getPrompts()).hasSize(1);
@@ -85,10 +86,10 @@ class HumanInTheLoopTests {
 
 	@Test
 	void approveADraftInAnAsynchronousRun() throws Exception {
-		Checkpointer checkpointer = new InMemoryCheckpointer();
+		CheckpointStore checkpointStore = new InMemoryCheckpointStore();
 
 		AgentEvent last = null;
-		try (AgentRun<Approval> run = publisher(checkpointer).run("spring")) {
+		try (AgentRun<Approval> run = publisher(checkpointStore).run("spring")) {
 			Source<AgentEvent> events = run.events();
 			while (events.receiveNext()) {
 				last = events.next();
@@ -100,7 +101,7 @@ class HumanInTheLoopTests {
 		assertThat(interruption.payload()).isEqualTo("Publish 'Petals wake, spring is here'?");
 
 		// ... and resume with the answer, as a new asynchronous run, even after a restart
-		try (AgentRun<Approval> resumed = publisher(checkpointer).resumeRun(interruption.runId(),
+		try (AgentRun<Approval> resumed = publisher(checkpointStore).resumeRun(interruption.runId(),
 				new Approval(true, "Lovely"))) {
 			assertThat(resumed.output()).isEqualTo(new Approval(true, "Lovely"));
 		}
@@ -111,7 +112,7 @@ class HumanInTheLoopTests {
 	 * Build the graph and the agent, as an application does on each start: the model
 	 * drafts a poem, then a human approves it.
 	 */
-	private Agent<String, Approval> publisher(Checkpointer checkpointer) {
+	private Agent<String, Approval> publisher(CheckpointStore checkpointStore) {
 		Node<String, AssistantMessage> draft = AgentNodes.callModel("draft");
 		Node<String, Approval> approve = AgentNodes.interrupt("approve", String.class, Approval.class,
 				text -> "Publish '%s'?".formatted(text));
@@ -122,7 +123,7 @@ class HumanInTheLoopTests {
 			.transform(AssistantMessage::getText)
 			.then(approve)
 			.build();
-		return ModelGraphAgent.builder(graph, this.chatModel).enable(new CheckpointerFeature(checkpointer)).build();
+		return ModelGraphAgent.builder(graph, this.chatModel).enable(new CheckpointFeature(checkpointStore)).build();
 	}
 
 	record Approval(boolean approved, String comment) {

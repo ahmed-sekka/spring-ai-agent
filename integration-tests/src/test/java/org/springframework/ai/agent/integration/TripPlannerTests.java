@@ -30,7 +30,7 @@ import org.springframework.ai.agent.ExecutionPipeline;
 import org.springframework.ai.agent.Feature;
 import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.chatclient.ChatClientAgent;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.agent.graph.ModelGraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
@@ -76,9 +76,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * The owner's last step runs on its own model, tools, conversation and attributes again:
  * nothing was restored, because a context propagation never modifies the parent context.
  * <p>
- * With the {@link CheckpointerFeature} enabled on the owner, a failure of the model of
- * the researcher after its tool round is resumed inside the researcher, without calling
- * its tools again.
+ * With the {@link CheckpointFeature} enabled on the owner, a failure of the model of the
+ * researcher after its tool round is resumed inside the researcher, without calling its
+ * tools again.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -143,7 +143,7 @@ class TripPlannerTests {
 		List<String> events = new ArrayList<>();
 
 		Agent<String, String> owner = owner(ownerModel, researcherModel, packerModel, eventSearches, roles,
-				new CheckpointerFeature(), new Reporting(events));
+				new CheckpointFeature(), new Reporting(events));
 
 		RunException e = assertThatExceptionOfType(RunException.class).isThrownBy(() -> owner.result("Porto").output())
 			.withStackTraceContaining("simulated outage")

@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.session.SessionFeature;
@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 /**
  * The two ids of a {@link RunIdentification} and what each feature does with them, on a
  * graph whose conversation is kept in a session by the {@link SessionFeature}, and whose
- * progress is snapshotted by the {@link CheckpointerFeature}: the session id keys the
+ * progress is snapshotted by the {@link CheckpointFeature}: the session id keys the
  * conversation, the run id keys the progress.
  * <p>
  * The graph is {@code note -> reply -> publish}: {@code note} appends the input to the
@@ -151,7 +151,7 @@ class RunIdentityTests {
 			.build(g -> g.edge(g.start, note).edge(note, reply).edge(reply, publish).edge(publish, g.end));
 		return GraphAgent.builder(graph)
 			.enable(new SessionFeature(this.sessions))
-			.enable(new CheckpointerFeature())
+			.enable(new CheckpointFeature())
 			.build();
 	}
 

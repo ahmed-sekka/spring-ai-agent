@@ -66,7 +66,7 @@ import org.springframework.ai.agent.a2a.client.A2AClientEvent.A2ATaskUpdateEvent
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransport;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportConfig;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportProvider;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.ReflectionUtils;
@@ -138,7 +138,7 @@ class A2ANativeRemoteAgentTests {
 		return A2ANativeRemoteAgent.builder(card)
 			.configureClient(
 					cb -> cb.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler)))
-			.enable(new CheckpointerFeature())
+			.enable(new CheckpointFeature())
 			.build();
 	}
 

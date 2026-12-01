@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent.checkpointer;
+package org.springframework.ai.agent.checkpoint;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,8 +25,8 @@ import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunIdentification;
 
 /**
- * A {@link Checkpointer} that keeps the latest snapshot of each run in memory, until it
- * is {@link #delete(RunIdentification) deleted}.
+ * A {@link CheckpointStore} that keeps the latest snapshot of each run in memory, until
+ * it is {@link #delete(RunIdentification) deleted}.
  * <p>
  * Its snapshots do not survive a JVM restart, so it is meant for tests, not for
  * production.
@@ -35,7 +35,7 @@ import org.springframework.ai.agent.RunIdentification;
  * @author Sebastien Deleuze
  * @author Christian Tzolov
  */
-public class InMemoryCheckpointer implements Checkpointer {
+public class InMemoryCheckpointStore implements CheckpointStore {
 
 	private final Map<RunIdentification, ResumeState> snapshots = new ConcurrentHashMap<>();
 

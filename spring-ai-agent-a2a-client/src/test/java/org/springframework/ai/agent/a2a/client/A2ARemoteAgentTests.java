@@ -45,7 +45,7 @@ import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransport;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportConfig;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportProvider;
-import org.springframework.ai.agent.checkpointer.CheckpointerFeature;
+import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.chat.messages.MessageType;
@@ -175,7 +175,7 @@ public class A2ARemoteAgentTests {
 			.build();
 
 		// Durability is configured on the top-level agent, not on the embedded one
-		Agent<String, String> biggerAgent = GraphAgent.builder(biggerGraph).enable(new CheckpointerFeature()).build();
+		Agent<String, String> biggerAgent = GraphAgent.builder(biggerGraph).enable(new CheckpointFeature()).build();
 
 		try (var run = biggerAgent.run("hello", RunIdentification.random(), true)) {
 			AgentRunResult<String> result = run.result();

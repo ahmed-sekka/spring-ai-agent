@@ -43,7 +43,7 @@ import org.springframework.core.ParameterizedTypeReference;
  * resume value converter}, which have simple defaults.
  * <p>
  * The delegate runs as a subagent, so run-level features, like a
- * {@code CheckpointerFeature} making it resumable, are enabled on this agent.
+ * {@code CheckpointFeature} making it resumable, are enabled on this agent.
  *
  * @param <I> the input type of the delegate
  * @param <O> the output type of the delegate

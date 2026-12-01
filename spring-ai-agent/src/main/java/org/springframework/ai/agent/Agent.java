@@ -205,7 +205,7 @@ public interface Agent<I, O> {
 	 * result.
 	 * <p>
 	 * Requires a feature making runs {@link ExecutionPipeline.Builder#resumable()
-	 * resumable}, such as {@code CheckpointerFeature}. Execution resumes from the
+	 * resumable}, such as {@code CheckpointFeature}. Execution resumes from the
 	 * interrupted step without supplying the original input.
 	 * <p>
 	 * Like {@link #result(Object, RunIdentification)}, model responses are requested
