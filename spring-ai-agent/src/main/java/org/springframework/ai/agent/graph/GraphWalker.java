@@ -17,6 +17,7 @@
 package org.springframework.ai.agent.graph;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.AttributeKey;
@@ -79,8 +80,6 @@ public class GraphWalker<I, O> {
 	 */
 	public static final int DEFAULT_MAX_ITERATIONS = 100;
 
-	private static final Object IRRELEVANT_VALUE = "<IRRELEVANT>";
-
 	private final Graph<I, O> graph;
 
 	/**
@@ -118,9 +117,14 @@ public class GraphWalker<I, O> {
 	}
 
 	private O doWalk(@Nullable I input, ExecutionContext context) {
+		JsonMapper jsonMapper = context.getJsonMapper();
+
 		Node<Object, Object> currentNode = (Node<Object, Object>) (Node) this.graph.getStartNode();
 		Object currentValue;
-
+		// Whether currentNode points at a subgraph or subagent node restored from a
+		// resume
+		// state, to be executed as is (false) or at a "leaf" node (true)
+		boolean targetIsLeafNode = true;
 		// Pick up state to resume from if it is available and "teleport" to it, restoring
 		// the storage and the conversation owned by this level: nested contexts forking
 		// or isolating theirs restore it when they pick up the resume state
@@ -129,15 +133,19 @@ public class GraphWalker<I, O> {
 			var nodeName = state.getName();
 			currentNode = (Node<Object, Object>) this.graph.requireNode(nodeName);
 			if (state.hasChild()) {
-				// Jump to that node, which walks a subgraph or runs a subagent,
-				// without input value (we don't need nor can provide one). As soon as
+				ResumeState child = state.getChild();
+				// Jump to that node, which walks a subgraph or runs a subagent, with the
+				// input it was started with, recorded in the child state. As soon as
 				// the subgraph or subagent starts, it picks up the child resume state,
 				// now pending on the context, and teleports again, one nesting level
 				// deeper, until the innermost graph or agent resumes.
-				currentValue = IRRELEVANT_VALUE;
+				JsonNode nextInputSerialized = child.getSerializedInputValue();
+				currentValue = jsonMapper.treeToValue(nextInputSerialized,
+						jsonMapper.constructType(currentNode.getInputType().getType()));
+				Assert.state(currentValue != null, "reconstructed context input cannot be null");
+				targetIsLeafNode = false;
 			}
 			else {
-				JsonMapper jsonMapper = context.getJsonMapper();
 				currentValue = jsonMapper.treeToValue(((NodeResumeState) state).getSerializedNodeOutput(),
 						jsonMapper.constructType(currentNode.getOutputType().getType()));
 				Assert.notNull(currentValue, "reconstructed node output cannot be null");
@@ -150,11 +158,10 @@ public class GraphWalker<I, O> {
 		}
 
 		while (true) {
-			if (currentValue != IRRELEVANT_VALUE) {
-				// currentValue == IRRELEVANT_VALUE iff we restored state to a subgraph
-				// or subagent node: we don't need the input of the whole subgraph
-				// or subagent, since the teleport above ultimately jumps to the correct
-				// subnode (where the recorded output is used as the currentValue)
+			if (targetIsLeafNode) {
+				// Not when we restored state to a subgraph or subagent node: its input
+				// is the current value, and the teleport above ultimately jumps to the
+				// correct subnode (where the recorded output is used as the currentValue)
 				Edge<Object, ?> edge = this.graph.resolveOutgoingEdge(currentNode, currentValue);
 
 				currentNode = (Node<Object, Object>) edge.getDestination();
@@ -167,12 +174,15 @@ public class GraphWalker<I, O> {
 
 			// A subgraph or subagent node re-entered to resume inside it was already
 			// counted before the checkpoint restored with the storage of the contexts
-			boolean counted = (currentValue == IRRELEVANT_VALUE);
+			boolean alreadyCountedBefore = !targetIsLeafNode;
+			// Reset for next node
+			targetIsLeafNode = true;
 			String path = context.getPath();
+
 			context.getPipeline().publish(new NodeStartedEvent(path, currentNode.getName(), currentValue));
 			try {
 				currentValue = context.getPipeline().intercept(NodeInterceptor.class, (node, val, ctx) -> {
-					if (!counted) {
+					if (!alreadyCountedBefore) {
 						countIteration(ctx);
 					}
 					return node.execute(val, ctx);

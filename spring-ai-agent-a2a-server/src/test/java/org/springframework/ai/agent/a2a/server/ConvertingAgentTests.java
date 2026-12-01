@@ -155,7 +155,7 @@ class ConvertingAgentTests {
 		assertThat(ex.getPath()).isEqualTo("delegate/age");
 		assertThat(ex.getCause()).isInstanceOf(InteractionRequiredException.class);
 
-		List<Artifact> result = agent.resumeResult(ex.getRunId(), parts(new TextPart("42"))).output();
+		List<Artifact> result = agent.resumeResult(ex.getRunId(), parts(new DataPart(42))).output();
 
 		assertThat(result).hasSize(1);
 		assertThat(result.get(0).parts()).containsExactly(new DataPart(Map.of("name", "Ann", "age", 42)));

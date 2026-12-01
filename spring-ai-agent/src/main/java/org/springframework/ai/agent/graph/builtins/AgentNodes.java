@@ -177,11 +177,11 @@ public final class AgentNodes {
 	 */
 	public static <I, O> Node<I, O> subgraph(String name, Graph<I, O> graph) {
 		GraphWalker<I, O> walker = new GraphWalker<>(graph);
-		return builder(name).inputType(graph.getInputType())
-			.outputType(graph.getOutputType())
-			.action((input, ctx) -> walker.walk(input, ctx.nested(name)))
-			.requireContext(graph.getContextType())
-			.build();
+		return builder(name).inputType(graph.getInputType()).outputType(graph.getOutputType()).action((input, ctx) -> {
+			ExecutionContext nested = ctx.nested(name);
+			nested.setInputValue(input);
+			return walker.walk(input, nested);
+		}).requireContext(graph.getContextType()).build();
 	}
 
 	/**
@@ -324,13 +324,8 @@ public final class AgentNodes {
 	/**
 	 * Create a node that interrupts the run with a payload derived from its input.
 	 * <p>
-	 * On resume, execute this node again and return the supplied value, converted to
-	 * {@code resumeType} if needed. The value is held by the context resumed with it, the
-	 * root context or the one of a subagent resumed with
-	 * {@link Agent#resumeNestedResult(ExecutionContext, String, Object)
-	 * resumeNestedResult(..)}, so the graph can be rebuilt before resuming, including
-	 * after a restart. Resuming requires a checkpoint saved before this node, so it
-	 * cannot be the first node of the run.
+	 * On resume, execute this node again and return the supplied value. Resuming requires
+	 * a checkpoint saved before this node, so it cannot be the first node of the run.
 	 * @see InteractionRequiredException
 	 * @see Agent#resumeResult(RunIdentification, Object)
 	 */

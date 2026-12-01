@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.conversation.Conversation;
@@ -106,6 +105,8 @@ public class ExecutionContext {
 	private @Nullable ResumeState resumeState;
 
 	private @Nullable Object resumeValue;
+
+	private @Nullable Object inputValue;
 
 	/**
 	 * Constructor for root contexts.
@@ -433,6 +434,24 @@ public class ExecutionContext {
 	}
 
 	/**
+	 * Get the input this context was started with, the one of the agent or subgraph it
+	 * belongs to. It is saved in the {@link ResumeState} of this level, so that the node
+	 * running a subgraph or a subagent gets its input back when resuming.
+	 * @return the input, or {@code null} if not set, which is the case of the root
+	 * context of a run that is resuming
+	 */
+	public @Nullable Object getInputValue() {
+		return this.inputValue;
+	}
+
+	/**
+	 * Set the input this context was started with, right after creating it.
+	 */
+	public void setInputValue(@Nullable Object inputValue) {
+		this.inputValue = inputValue;
+	}
+
+	/**
 	 * Set the state the run resumes from on this root context, to be
 	 * {@link #restoreResumeState(Class) restored} by the agent running on it, typically
 	 * by a durability feature in {@link RunHook#onRunStart}.
@@ -454,10 +473,14 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Set the value this context and the contexts nested in it are resumed with.
+	 * Set the value the run is resumed with, to be consumed with
+	 * {@link #consumeResumeValue(ParameterizedTypeReference)}. There is only ever one
+	 * resume value (at a time), held by the root context. Multi-stage agents may
+	 * consume/convert/re-set a value though.
 	 */
 	void setResumeValue(@Nullable Object resumeValue) {
-		this.resumeValue = resumeValue;
+		Assert.state(this.root.resumeValue == null, "there is already a pending resumeValue");
+		this.root.resumeValue = resumeValue;
 	}
 
 	/**
@@ -490,34 +513,15 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Return and clear the value the closest context, this one or a parent, is resumed
-	 * with, converted to the given type with the {@link #getJsonMapper() JSON mapper} if
-	 * needed, or {@code null} if none or already consumed.
-	 * @throws IllegalArgumentException if the value cannot be converted
+	 * Return and clear the value the run is resumed with, held by the {@link #getRoot()
+	 * root context}.
 	 */
 	public <R> @Nullable R consumeResumeValue(ParameterizedTypeReference<R> resumeType) {
-		for (ExecutionContext context = this; context != null; context = context.parent) {
-			Object value = context.resumeValue;
-			if (value != null) {
-				context.resumeValue = null;
-				return convertResumeValue(value, resumeType);
-			}
-		}
-		return null;
-	}
-
-	@SuppressWarnings("unchecked")
-	private <R> R convertResumeValue(Object value, ParameterizedTypeReference<R> resumeType) {
-		if (ResolvableType.forType(resumeType).toClass().isInstance(value)) {
-			return (R) value;
-		}
-		try {
-			return JSON_MAPPER.convertValue(value, JSON_MAPPER.constructType(resumeType.getType()));
-		}
-		catch (JacksonException | IllegalArgumentException ex) {
-			throw new IllegalArgumentException("The value run %s is resumed with, a %s, cannot be converted to %s"
-				.formatted(this.runId, value.getClass().getName(), resumeType.getType()), ex);
-		}
+		Object result = this.root.resumeValue;
+		this.root.resumeValue = null;
+		Class<?> rawType = ResolvableType.forType(resumeType).resolve();
+		// Only the raw type can be checked at runtime
+		return (R) ((rawType != null) ? rawType.cast(result) : result);
 	}
 
 	private void restoreFrom(ResumeState state) {

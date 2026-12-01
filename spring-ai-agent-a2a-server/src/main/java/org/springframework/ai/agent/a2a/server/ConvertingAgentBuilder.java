@@ -196,7 +196,10 @@ public class ConvertingAgentBuilder<I, O> extends AbstractAgentBuilder<Convertin
 				return textPart.text();
 			}
 			if (part instanceof DataPart dataPart) {
-				return dataPart.data();
+				// Can't do better than deserialize to Object.
+				// For custom cases that need/know which resume types to target,
+				// users need to provide a custom resumeValueConverter.
+				return JSON_MAPPER.convertValue(dataPart.data(), JSON_MAPPER.constructType(Object.class));
 			}
 		}
 		return parts;

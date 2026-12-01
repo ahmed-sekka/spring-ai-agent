@@ -129,6 +129,7 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 		return AgentLifecycle.nested(this.pipeline, propagation, agentPipeline -> {
 			ExecutionContext context = createNestedContext(parentContext, agentPipeline, name, propagation);
 			context.setAttributes(this.attributes);
+			context.setInputValue(input);
 			return context;
 		}, input, context -> executeOrResume(input, context));
 	}
@@ -225,10 +226,13 @@ public abstract class AbstractAgent<I, O> implements Agent<I, O> {
 		ExecutionContext rootContext = createRootContext(runIdentification, runPipeline, modelStreaming);
 		return RunLifecycle.execute(rootContext, input, context -> {
 			// Without input, the run resumes from the state restored by the features
-			Assert.state(input != null || context.hasResumeState(),
+			Assert.state(input != null || (context.hasResumeState() && value != null),
 					() -> "Run " + runIdentification + " has nothing to resume");
-			context.setResumeValue(value);
+			if (context.hasResumeState()) {
+				context.setResumeValue(value);
+			}
 			context.setAttributes(this.attributes);
+			context.setInputValue(input);
 		}, context -> executeOrResume(input, context));
 	}
 
