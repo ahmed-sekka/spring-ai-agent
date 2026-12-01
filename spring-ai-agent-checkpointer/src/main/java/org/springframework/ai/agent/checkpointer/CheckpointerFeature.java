@@ -136,8 +136,8 @@ public class CheckpointerFeature implements Feature, RunHook, TurnHook, NodeInte
 			String parentNodeName = context.getPath().substring(0, context.getPath().length() - 1);
 			parentNodeName = parentNodeName.substring(parentNodeName.lastIndexOf('/') + 1);
 
-			serializedContextInput = serializedInput(context);
 			context = context.getParent();
+			serializedContextInput = serializedInput(context);
 			serializedConversation = context.getConversation().toSerializedForm(context.getJsonMapper());
 			serializedStorage = context.getStorage().toSerializedForm();
 			state = ResumeState.forNonLeaf(parentNodeName, serializedConversation, serializedStorage, state,
