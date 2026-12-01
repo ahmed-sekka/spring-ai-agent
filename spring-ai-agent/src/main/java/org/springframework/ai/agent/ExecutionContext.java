@@ -33,6 +33,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.Assert;
 
 /**
@@ -472,14 +473,12 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Set the value the run is resumed with, only consumed, with
-	 * {@link #consumeResumeValue(ParameterizedTypeReference)}, if set on the root
-	 * context.
+	 * Set the value the run is resumed with, to be consumed with
+	 * {@link #consumeResumeValue(ParameterizedTypeReference)}. There is only ever one
+	 * resume value (at a time), held by the root context. Multi-stage agents may
+	 * consume/convert/re-set a value though.
 	 */
 	void setResumeValue(@Nullable Object resumeValue) {
-		// Assert.isTrue(this.getParent() == null,
-		// "setting a resumeValue only makes sense on the root " +
-		// ExecutionContext.class.getSimpleName());
 		Assert.state(this.root.resumeValue == null, "there is already a pending resumeValue");
 		this.root.resumeValue = resumeValue;
 	}
@@ -516,15 +515,13 @@ public class ExecutionContext {
 	/**
 	 * Return and clear the value the run is resumed with, held by the {@link #getRoot()
 	 * root context}.
-	 * @throws IllegalStateException if there is no value or if it has already been
-	 * consumed
 	 */
 	public <R> @Nullable R consumeResumeValue(ParameterizedTypeReference<R> resumeType) {
 		Object result = this.root.resumeValue;
-		// Assert.state(result != null, "there is no resumeValue to consume");
 		this.root.resumeValue = null;
-		return (R) result;
-
+		Class<?> rawType = ResolvableType.forType(resumeType).resolve();
+		// Only the raw type can be checked at runtime
+		return (R) ((rawType != null) ? rawType.cast(result) : result);
 	}
 
 	private void restoreFrom(ResumeState state) {
