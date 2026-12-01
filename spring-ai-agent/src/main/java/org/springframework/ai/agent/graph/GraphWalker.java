@@ -17,6 +17,7 @@
 package org.springframework.ai.agent.graph;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.AttributeKey;
@@ -116,6 +117,8 @@ public class GraphWalker<I, O> {
 	}
 
 	private O doWalk(@Nullable I input, ExecutionContext context) {
+		JsonMapper jsonMapper = context.getJsonMapper();
+
 		Node<Object, Object> currentNode = (Node<Object, Object>) (Node) this.graph.getStartNode();
 		Object currentValue;
 		// Whether the current node is a subgraph or subagent node restored from a resume
@@ -129,18 +132,19 @@ public class GraphWalker<I, O> {
 			var nodeName = state.getName();
 			currentNode = (Node<Object, Object>) this.graph.requireNode(nodeName);
 			if (state.hasChild()) {
+				ResumeState child = state.getChild();
 				// Jump to that node, which walks a subgraph or runs a subagent, with the
 				// input it was started with, recorded in the child state. As soon as
 				// the subgraph or subagent starts, it picks up the child resume state,
 				// now pending on the context, and teleports again, one nesting level
 				// deeper, until the innermost graph or agent resumes.
-				JsonMapper jsonMapper = context.getJsonMapper();
-				currentValue = jsonMapper.treeToValue(state.getSerializedInputValue(),
+				JsonNode nextInputSerialized = child.getSerializedInputValue();
+				currentValue = jsonMapper.treeToValue(nextInputSerialized,
 						jsonMapper.constructType(currentNode.getInputType().getType()));
+				Assert.state(currentValue != null, "reconstructed context input cannot be null");
 				targetIsLeafNode = false;
 			}
 			else {
-				JsonMapper jsonMapper = context.getJsonMapper();
 				currentValue = jsonMapper.treeToValue(((NodeResumeState) state).getSerializedNodeOutput(),
 						jsonMapper.constructType(currentNode.getOutputType().getType()));
 				Assert.notNull(currentValue, "reconstructed node output cannot be null");

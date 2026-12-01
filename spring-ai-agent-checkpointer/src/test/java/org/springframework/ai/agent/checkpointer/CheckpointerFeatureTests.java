@@ -19,6 +19,7 @@ package org.springframework.ai.agent.checkpointer;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.NullNode;
+import tools.jackson.databind.node.StringNode;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentEvent;
@@ -1161,6 +1164,67 @@ class CheckpointerFeatureTests {
 		assertThat(chatModel.getPrompts()).hasSize(4);
 	}
 
+	/**
+	 * A subagent interrupted mid-turn behind a node changing the type of the value: the
+	 * node running the subagent is entered again with its own input, not the one of the
+	 * agent.
+	 */
+	@Test
+	void chatClientAgentInterruptedAfterItsFirstRoundResumesBehindANodeChangingTheValueType() {
+
+		Node<Question, String> ask = AgentNodes.builder("ask")
+			.inputType(Question.class)
+			.outputType(String.class)
+			.action(q -> "Weather in " + q.cities() + "?")
+			.build();
+
+		ScriptedChatModel chatModel = new ScriptedChatModel() //
+			.replyWithToolCall("getWeather", "{\"city\":\"Paris\"}")
+			.replyWithToolCall("getWeather", "{\"city\":\"Lyon\"}")
+			.replyWithToolCall("getWeather", "{\"city\":\"Lyon\"}")
+			.reply("Sunny in Paris and Lyon");
+		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(new WeatherTools()).build();
+		List<String> approvals = new CopyOnWriteArrayList<>();
+		Agent<String, String> weather = ChatClientAgent.builder(chatClient)
+			.interceptor(approvalAfterTheFirstCall(approvals))
+			.build();
+
+		List<String> entered = new CopyOnWriteArrayList<>();
+		Agent<Question, String> agent = GraphAgent
+			.builder(Graph.sequence(ask).then(AgentNodes.subAgent("weather", weather)).build())
+			.enable(new CheckpointerFeature())
+			.listener(AgentListener.of(NodeStartedEvent.class, event -> entered.add(describe(event))))
+			.build();
+
+		InteractionRequiredException e = assertThatExceptionOfType(InteractionRequiredException.class)
+			.isThrownBy(() -> agent.result(new Question("Paris and Lyon")))
+			.actual();
+		entered.clear();
+
+		assertThat(agent.resumeResult(e.getRunId(), "approved").output()).isEqualTo("Sunny in Paris and Lyon");
+		assertThat(entered).containsExactly("NodeStarted weather Weather in Paris and Lyon?");
+		assertThat(approvals).containsExactly("approved");
+	}
+
+	@Test
+	void attemptingToUseAResumeStateThatCapturedNullAsInputContextValueFailsExplicitly() {
+		Checkpointer checkpointer = new InMemoryCheckpointer();
+		Graph<String, String> innerGraph = Graph.sequence(prepare()).build();
+		Agent<String, String> agent = GraphAgent
+			.builder(Graph.sequence(AgentNodes.subgraph("inner", innerGraph)).build())
+			.enable(new CheckpointerFeature(checkpointer))
+			.build();
+		RunIdentification runId = RunIdentification.random();
+		ResumeState leaf = NodeResumeState.forLeaf("prepare", StringNode.valueOf("draft"), List.of(), Map.of(), null,
+				NullNode.instance);
+		checkpointer.save(runId, ResumeState.forNonLeaf("inner", List.of(), Map.of(), leaf, null, NullNode.instance));
+
+		assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.resumeResult(runId, "ignored"))
+			.havingRootCause()
+			.isInstanceOf(IllegalStateException.class)
+			.withMessage("reconstructed context input cannot be null");
+	}
+
 	@Test
 	void asynchronousRunResumesFromTheInterruptingNode() throws Exception {
 		List<AgentEvent> events = new CopyOnWriteArrayList<>();
@@ -1476,6 +1540,9 @@ class CheckpointerFeatureTests {
 	}
 
 	record Forecast(String city, boolean sunny) {
+	}
+
+	record Question(String cities) {
 	}
 
 }
