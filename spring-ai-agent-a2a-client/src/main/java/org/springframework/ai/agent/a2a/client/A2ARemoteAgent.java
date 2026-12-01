@@ -48,6 +48,8 @@ import org.springframework.util.Assert;
  */
 public class A2ARemoteAgent<I, O> extends AbstractAgent<I, O> {
 
+	private static final String DELEGATE = "delegate";
+
 	private final A2ANativeRemoteAgent nativeAgent;
 
 	private final BiFunction<Object, ExecutionContext, List<Part<?>>> inputConverter;
@@ -83,7 +85,7 @@ public class A2ARemoteAgent<I, O> extends AbstractAgent<I, O> {
 	@Override
 	protected O execute(I input, ExecutionContext context) {
 		List<Part<?>> parts = this.inputConverter.apply(input, context);
-		List<Artifact> artifacts = this.nativeAgent.execute(parts, context);
+		List<Artifact> artifacts = this.nativeAgent.nestedResult(parts, context, DELEGATE).output();
 		return this.outputConverter.apply(artifacts, context);
 	}
 
@@ -94,10 +96,7 @@ public class A2ARemoteAgent<I, O> extends AbstractAgent<I, O> {
 		Assert.state(answer != null, "No value to resume the remote agent with");
 
 		List<Part<?>> parts = this.inputConverter.apply(answer, context);
-		// calling the protected resumeWithParts() method is important
-		// We don't want to call nativeAgent.resume() b/c we're doing the resumeState
-		// consumption ourselves
-		List<Artifact> artifacts = this.nativeAgent.resumeWithParts(parts, context);
+		List<Artifact> artifacts = this.nativeAgent.resumeNestedResult(context, DELEGATE, parts).output();
 		return this.outputConverter.apply(artifacts, context);
 	}
 

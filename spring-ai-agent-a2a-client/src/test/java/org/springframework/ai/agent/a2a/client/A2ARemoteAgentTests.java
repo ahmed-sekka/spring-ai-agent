@@ -140,7 +140,6 @@ public class A2ARemoteAgentTests {
 
 		assertThat(result.output()).hasSize(1);
 		assertThat(result.output().get(0)).isEqualTo("the artifact");
-		AgentRunResultAssert.assertThat(result).hasMessageTypes(MessageType.USER).hasMessageTexts("hello");
 
 	}
 

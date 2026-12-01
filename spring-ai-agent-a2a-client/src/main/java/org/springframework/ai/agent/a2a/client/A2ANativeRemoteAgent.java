@@ -79,8 +79,8 @@ import org.springframework.util.Assert;
  * A task that asks for input or authentication interrupts the run with an
  * {@link InteractionRequiredException}, whose payload is the text of the status message.
  * The task id is kept in the storage of the context, so that
- * {@link #resumeWithParts(List, ExecutionContext)} resumes that task with the answer. A
- * remote agent that answers with a message instead of a task yields no artifacts.
+ * {@link #resume(ExecutionContext)} resumes that task with the answer. A remote agent
+ * that answers with a message instead of a task yields no artifacts.
  * <p>
  * The input, the status messages of the task and any answering message are added to the
  * conversation of the run as they occur, and kept if the run fails. Each event the A2A
@@ -131,18 +131,6 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 		List<Part<?>> answer = context.consumeResumeValue(PARTS);
 		Assert.notNull(answer, "should not be null");
 
-		return resumeWithParts(answer, context);
-	}
-
-	/**
-	 * Exposes resume logic accepting parts as a protected method, so that other classes
-	 * (like {@link A2ARemoteAgent}) can interpret the resume value as they see fit and
-	 * <em>then</em> call this with parts. The resume state must already be restored.
-	 * @param answer the parts answering the task that asked for input
-	 * @param context the context of the agent
-	 * @return the artifacts of the completed task
-	 */
-	protected List<Artifact> resumeWithParts(List<Part<?>> answer, ExecutionContext context) {
 		String taskId = context.getStorage().get(TASK_ID);
 		return sendMessage(answer, taskId, context);
 	}
