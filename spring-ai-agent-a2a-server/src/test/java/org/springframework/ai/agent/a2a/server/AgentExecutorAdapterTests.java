@@ -504,7 +504,7 @@ class AgentExecutorAdapterTests {
 					assertThat(e.getTask().artifacts()).singleElement()
 						.satisfies(a -> assertThat(a.parts())
 							.containsExactly(new DataPart(Map.of("name", "Ann", "age", 42))));
-				}).whenWeSend("42");
+				}).whenWeSend(List.of(new DataPart(42)));
 			}
 		}
 
