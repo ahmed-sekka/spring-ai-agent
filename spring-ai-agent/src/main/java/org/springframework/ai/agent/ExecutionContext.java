@@ -473,10 +473,9 @@ public class ExecutionContext {
 	}
 
 	/**
-	 * Set the value the run is resumed with, to be consumed with
-	 * {@link #consumeResumeValue(ParameterizedTypeReference)}. There is only ever one
-	 * resume value (at a time), held by the root context. Multi-stage agents may
-	 * consume/convert/re-set a value though.
+	 * Set the value the run is resumed with, held by the root context, to be consumed
+	 * with {@link #consumeResumeValue(ParameterizedTypeReference)}.
+	 * @throws IllegalStateException if a resume value is already pending
 	 */
 	void setResumeValue(@Nullable Object resumeValue) {
 		Assert.state(this.root.resumeValue == null, "there is already a pending resumeValue");
@@ -514,7 +513,8 @@ public class ExecutionContext {
 
 	/**
 	 * Return and clear the value the run is resumed with, held by the {@link #getRoot()
-	 * root context}.
+	 * root context}, without converting it.
+	 * @throws ClassCastException if the value is not assignable to the resume type
 	 */
 	public <R> @Nullable R consumeResumeValue(ParameterizedTypeReference<R> resumeType) {
 		Object result = this.root.resumeValue;

@@ -121,9 +121,8 @@ public class GraphWalker<I, O> {
 
 		Node<Object, Object> currentNode = (Node<Object, Object>) (Node) this.graph.getStartNode();
 		Object currentValue;
-		// Whether currentNode points at a subgraph or subagent node restored from a
-		// resume
-		// state, to be executed as is (false) or at a "leaf" node (true)
+		// Whether currentNode is executed normally (true), or is a subgraph or subagent
+		// node restored from a resume state, entered again as is (false)
 		boolean targetIsLeafNode = true;
 		// Pick up state to resume from if it is available and "teleport" to it, restoring
 		// the storage and the conversation owned by this level: nested contexts forking

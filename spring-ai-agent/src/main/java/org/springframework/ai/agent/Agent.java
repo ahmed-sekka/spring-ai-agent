@@ -181,13 +181,12 @@ public interface Agent<I, O> {
 	 * @param name the name of the nested context, appended to the
 	 * {@link ExecutionContext#getPath() path} of {@code parentContext}
 	 * @param propagation how the nested context is derived from {@code parentContext}
-	 * @param value the value the subagent is resumed with, or {@code null} for the one of
-	 * the run
+	 * @param value the value the subagent is resumed with, or {@code null} for none
 	 * @return the result of the subagent
 	 * @throws InteractionRequiredException if the agent requires another human
 	 * interaction
-	 * @throws IllegalStateException if the parent context has no pending resume state, or
-	 * if this agent has run hooks
+	 * @throws IllegalStateException if the parent context has no pending resume state, if
+	 * the resume value of the run has not been consumed, or if this agent has run hooks
 	 */
 	<R> AgentRunResult<O> resumeNestedResult(ExecutionContext parentContext, String name,
 			ExecutionContextPropagation propagation, @Nullable R value);
