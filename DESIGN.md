@@ -13,21 +13,23 @@
 - **Subgraph vs subagent.** A subgraph is a fragment of the *same* agent, sharing its model, tools and conversation.
   A subagent is *another* agent, with its own model, tools, instructions, features and conversation.
   Both run on a context nested in the one of their parent.
-- **Java and Kotlin.** Kotlin extensions are provided where they bring a real benefit, typically reified type parameters capturing generic types, like `inputType<List<String>>()`.
+- **Java and Kotlin.** [Kotlin extensions and DSL](#kotlin-extensions-and-dsl) are provided where they bring a real benefit.
 - **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through A2A.
-- Unified API designed for Virtual Threads, for both synchronous and asynchronous runs, while providing Java 17 compatibility if needed.
+- **A virtual thread-friendly programming model**, for both synchronous and asynchronous runs, while providing Java 17 compatibility if needed.
 
 ## Agents
 
 `Agent<I, O>` is the entry point of the framework:
 
 ```java
-AgentRunResult<O> result(I input);                                              // synchronous, also with a RunIdentification
-AgentRun<O> run(I input);                                                       // asynchronous, see Asynchronous runs
+AgentRunResult<O> result(I input);                                              // synchronous
 <R> AgentRunResult<O> resumeResult(RunIdentification runId, R value);           // resume an interrupted run, synchronous
+
+AgentRun<O> run(I input);                                                       // asynchronous, see Asynchronous runs
 <R> AgentRun<O> resumeRun(RunIdentification runId, R value);                    // resume an interrupted run, asynchronous
-AgentRunResult<O> nestedResult(I input, ExecutionContext parent, String name, ExecutionContextPropagation propagation);  // as a subagent
-<R> AgentRunResult<O> resumeNestedResult(ExecutionContext parent, String name, ExecutionContextPropagation propagation, R value);  // resume as a subagent
+
+AgentRunResult<O> nestedResult(I input, ...);                                   // as a subagent
+<R> AgentRunResult<O> resumeNestedResult(..., R value);                         // resume as a subagent
 ```
 
 A run starts with an input or resumes with a value, top-level, synchronously or asynchronously, or nested in another run.
@@ -40,21 +42,21 @@ A nested invocation is always synchronous, since it is part of the run of its pa
 
 The framework provides the following kinds of agents:
 
-| Agent | What it runs | Tool loop | Built with |
+| Agent | Use case | Tool loop | Built with |
 | --- | --- | --- | --- |
-| `GraphAgent` | A `Graph` on an `ExecutionContext` | None: no model, tools or instructions | `GraphAgent.builder(graph)` |
-| `ModelGraphAgent` | A `Graph` on a `ModelExecutionContext` | Owned by the graph, like `ToolCallLoop.create()` | `ModelGraphAgent.builder(graph, chatModel or modelAccessor)`, then `.tools(..)`, `.toolCallbacks(..)`, `.instructions(..)` |
-| `ChatClientAgent` | One turn of a `ChatClient` | Owned by the client, with its advisors | `ChatClientAgent.of(chatClient[, outputType])` or `builder(chatClient)` |
-| `A2ARemoteAgent` | A remote A2A agent, its input converted to message parts and its artifacts to its output | Owned by the remote agent | `A2ARemoteAgent.builder(agentCard)`, then `.inputType(..)` and `.outputType(..)`, or converters |
+| `GraphAgent` | Orchestrating subagents | None: no model, tools or instructions | `GraphAgent.builder(graph)` |
+| `ModelGraphAgent` | Compose your `Agent` as a `Graph` | Owned by the graph, like `ToolCallLoop.create()` | `ModelGraphAgent.builder(graph, chatModel or modelAccessor)`, then `.tools(..)`, `.toolCallbacks(..)`, `.instructions(..)` |
+| `ChatClientAgent` | Expose `ChatClient` as an `Agent` (to use it as a subagent for example) | Owned by the client, with its advisors | `ChatClientAgent.of(chatClient[, outputType])` or `builder(chatClient)` |
+| `A2ARemoteAgent` | Expose a remote A2A agent as an `Agent` | Owned by the remote agent | `A2ARemoteAgent.builder(agentCard)`, then `.inputType(..)` and `.outputType(..)`, or converters |
 
 ```java
 Agent<String, String> researcher = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
     .tools(new WeatherTools()).build();
-Agent<String, String> reviewer = ChatClientAgent.of(reviewerClient);            // its own model and tools
+Agent<String, String> reviewer = ChatClientAgent.of(reviewerClient);
 Graph<String, String> graph = Graph.sequence(AgentNodes.subAgent("research", researcher))
-    .then(AgentNodes.subAgent("review", reviewer))                                  // sees the research answer
+    .then(AgentNodes.subAgent("review", reviewer))
     .build();
-Agent<String, String> agent = GraphAgent.builder(graph).build();                 // orchestrator, no model
+Agent<String, String> agent = GraphAgent.builder(graph).build();
 
 String answer = agent.result("Weather in Paris?").output();
 ```
@@ -164,12 +166,15 @@ Fork and join edges are not supported: they would make the walker a multi-cursor
 // All: the outputs of every branch, in declaration order
 Node<String, List<Review>> reviews = AgentNodes.parallel("reviews", List.of(security, perf, style),
     SelectionPolicy.all());
+
 // Race: the first successful output wins, the other branches are cancelled
 Node<String, List<Answer>> fastest = AgentNodes.parallel("fastest", List.of(modelA, modelB),
     SelectionPolicy.first());
+
 // Quorum: the outputs of the branches that succeeded within 30 seconds, at least 2
 Node<String, List<Answer>> answers = AgentNodes.parallel("answers", List.of(modelA, modelB, modelC),
     SelectionPolicy.atLeast(2, Duration.ofSeconds(30)));
+
 // Combiner: the outputs of nodes of different types, at the index of their node
 Node<String, Trip> trip = AgentNodes.parallel("trip", List.<Node<String, ?>>of(flights, hotels),
     SelectionPolicy.all(), outputs -> new Trip((Flight) outputs.get(0), (Hotel) outputs.get(1)), Trip.class);
@@ -193,23 +198,31 @@ Node<String, Trip> trip = AgentNodes.parallel("trip", List.<Node<String, ?>>of(f
 - **Durability.** A parallel node is atomic: no checkpoint is saved within its branches, where the `ParallelExecution.BRANCH` attribute is set, so a run resumes by executing it again as a whole.
   The tools of the completed branches are executed again, a parallel node first in its run cannot be resumed after an interruption, and at most one branch should interrupt the run.
 
-### Kotlin DSL
+### Kotlin extensions and DSL
 
-The Kotlin `graph<I, O> { }` DSL builds a full graph without builders.
-It creates nodes with `node<I, O>(name) { input -> }` and `node<I, O, C>(name) { input, ctx -> }`, chains unconditional edges with `then`, and provides `edge(from, to) { condition }` and `transformingEdge(from, to, condition = ..) { transformer }`.
-The `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build the agent and its graph together, type-safely: `node<I, O>(name) { input, ctx -> }` receives the `ExecutionContext` or `ModelExecutionContext` the agent provides, and the built-in model nodes like `callModel(name)` are only available in `modelGraphAgent`.
-The reified `toolCallLoop<I, O>([inputMapper])` captures generic types, like `toolCallLoop<List<Trip>, List<Forecast>>()`.
-Both provide `subAgent(name, agent[, propagation])`, `subgraph(name, graph)`, the reified `interrupt<I, O>(name) { input -> payload }`, and the [parallel nodes](#parallel-execution) `parallel(name, policy, nodes[, propagation])` and `parallel(name, policy, nodes) { combiner }`.
-Nodes created outside of the DSL, and subgraphs, are checked when the agent is built.
+Kotlin extensions with reified type parameters replace the class or `ParameterizedTypeReference` arguments of the Java API, capturing generic types: `inputType<..>()` and `outputType<..>()` of the node, graph and sequence builders, `toolCallLoop<I, O>([inputMapper])`, `callStructured<T>(..)`, `consumeResumeValue<R>()`, `attributeKey<T>(..)` and `storageKey<T>(..)`.
 
-  ```kotlin
-  val agent = modelGraphAgent<String, Boolean>(chatModel) {
-      instructions("You are a weather forecaster")
-      val forecast = node<String, Forecast>("forecast") { city, ctx -> ctx.callStructured<Forecast>(UserMessage("Forecast in $city")).value() }
-      val umbrella = node<Forecast, Boolean>("umbrella") { !it.sunny() }
-      start then forecast then umbrella then end
-  }
-  ```
+```kotlin
+val forecasts = AgentNodes.builder("forecasts")
+    .inputType<List<String>>()
+    .outputType<List<Forecast>>()
+    .actionWithModel { cities, ctx -> ctx.callStructured<List<Forecast>>(UserMessage("Forecasts in $cities")).value() }
+    .build()
+val agent = ModelGraphAgent.builder(toolCallLoop<List<Trip>, List<Forecast>>(), chatModel).build()
+```
+
+The `graph<I, O> { }`, `graphAgent<I, O> { }` and `modelGraphAgent<I, O>(chatModel) { }` DSLs build a graph, or an agent with its graph, without builders.
+`node<I, O>(name) { input, ctx -> }` receives the context the agent provides, the built-in nodes mirror `AgentNodes`, the model ones being only available in `modelGraphAgent`, and edges are chained with `then` or added with `edge(..)` and `transformingEdge(..)`.
+Nodes created outside of the DSL are checked when the agent is built.
+
+```kotlin
+val agent = modelGraphAgent<String, Boolean>(chatModel) {
+    instructions("You are a weather forecaster")
+    val forecast = node<String, Forecast>("forecast") { city, ctx -> ctx.callStructured<Forecast>(UserMessage("Forecast in $city")).value() }
+    val umbrella = node<Forecast, Boolean>("umbrella") { !it.sunny() }
+    start then forecast then umbrella then end
+}
+```
 
 ## Subagents
 
@@ -255,7 +268,19 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 
 ### Integration with `ChatClient`
 
-`AgentTools.asToolCallback(agent)` also lets a plain `ChatClient` run any `Agent<I, O>`, in a run of its own.
+`ChatClientAgent` lets a `GraphAgent` orchestrate existing `ChatClient`s as subagents, each with its own model, tools and advisors.
+
+```java
+Agent<String, Forecast> forecaster = ChatClientAgent.of(forecasterClient, Forecast.class);
+Agent<String, String> advisor = ChatClientAgent.of(advisorClient);
+Graph<String, String> graph = Graph.sequence(AgentNodes.subAgent("forecast", forecaster))
+    .transform(Forecast::toString)
+    .then(AgentNodes.subAgent("advise", advisor))
+    .build();
+Agent<String, String> agent = GraphAgent.builder(graph).build();
+```
+
+Conversely, `AgentTools.asToolCallback(agent)` lets a plain `ChatClient` run any `Agent<I, O>` as a tool, in a run of its own.
 
 ```java
 ChatClient client = ChatClient.builder(chatModel)
