@@ -14,7 +14,7 @@
   A subagent is *another* agent, with its own model, tools, instructions, features and conversation.
   Both run on a context nested in the one of their parent.
 - **Java and Kotlin.** [Kotlin extensions and DSL](#kotlin-extensions-and-dsl) are provided where they bring a real benefit.
-- **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through A2A.
+- **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through [A2A](#a2a).
 - **A virtual thread-friendly programming model**, for both synchronous and asynchronous runs, while providing Java 17 compatibility if needed.
 
 ## Agents
@@ -287,6 +287,75 @@ ChatClient client = ChatClient.builder(chatModel)
     .defaultTools(AgentTools.asToolCallback(subAgent))   // any Agent<I, O>
     .build();
 ```
+
+## A2A
+
+The `spring-ai-agent-a2a-client` and `spring-ai-agent-a2a-server` modules map an `Agent` to an [A2A](https://a2a-protocol.org/) agent, in both directions, on top of the A2A Java SDK.
+An A2A task is a run: its `contextId` is the session id and its id is the run id, an input-required task is an interrupted run, and the answering message resumes it.
+
+### Calling a remote A2A agent
+
+`A2ARemoteAgent` exposes the remote agent of an `AgentCard` as an `Agent<I, O>`, usable as a subagent, a graph node or a tool, named and described by its card.
+
+```java
+Agent<Trip, String> planner = A2ARemoteAgent.builder(agentCard)
+    .inputType(Trip.class)          // sent as a DataPart
+    .outputType(String.class)       // the text of the single artifact of the task
+    .build();
+Graph<Trip, String> graph = Graph.sequence(AgentNodes.subAgent("plan", planner))
+    .then(AgentNodes.subAgent("review", reviewer))
+    .build();
+```
+
+- **Conversions.** By default, a `String` input is sent as a `TextPart`, any other value as a `DataPart`, and each element of an `Iterable` as a part of its own.
+  The default output is the text of the single artifact, or with `outputElementType(String.class)` one text per artifact.
+  Other types need `inputConverter(..)`, `outputConverter(..)` or `outputElementConverter(..)`, the input converter also converting the resume values.
+  `A2ANativeRemoteAgent` is the underlying `Agent<List<Part<?>>, List<Artifact>>`, in protocol types.
+
+  ```java
+  Agent<String, Forecast> forecaster = A2ARemoteAgent.builder(agentCard)
+      .inputType(String.class)
+      .outputConverter(Forecast.class, (artifacts, ctx) -> toForecast(artifacts.get(0)))
+      .build();
+  ```
+
+- **Client.** It uses the JSON-RPC transport by default, customized with `configureClient(..)`, and waits 5 minutes for the task to end, or the `timeout(..)` of the builder.
+  It calls the remote agent with streaming when the run streams its model responses, like with `run(..)`, and with a blocking call otherwise.
+- **Human in the loop.** A task asking for input or authentication interrupts the run with an `InteractionRequiredException`, whose payload is the text of the status message, after saving a checkpoint, so `CheckpointFeature` must be enabled on the top-level agent.
+  Resuming the run sends the resume value to the same task.
+
+  ```java
+  Agent<Trip, String> agent = GraphAgent.builder(graph).enable(new CheckpointFeature()).build();
+  try {
+      agent.result(trip, runId);
+  }
+  catch (InteractionRequiredException ex) {     // ex.getPayload(): "Confirm the booking?"
+      agent.resumeResult(runId, "Yes");
+  }
+  ```
+
+- **Run.** The sent and received messages are appended to the conversation of the run, and each event of the client is published as an `A2AClientEvent`.
+  A failed, rejected or canceled task fails the run with a `RunException`, and cancelling the run cancels the task.
+
+### Exposing an agent with A2A
+
+`AgentExecutorAdapter` is an A2A SDK `AgentExecutor` running an `Agent<List<Part<?>>, List<Artifact>>`, and `ConvertingAgent` adapts any agent to these protocol types.
+
+```java
+Agent<List<Part<?>>, List<Artifact>> a2aPlanner = ConvertingAgent.builder(planner)  // Agent<Trip, Itinerary>
+    .enable(new CheckpointFeature())       // tasks asking for input are resumed
+    .enable(new SessionFeature(sessionService))  // conversation kept per A2A contextId
+    .build();
+AgentExecutor executor = new AgentExecutorAdapter(a2aPlanner);  // given to the A2A SDK request handler
+```
+
+- **Conversions.** By default, a single `TextPart` is converted to a `String` input and a single `DataPart` to the input type, while a `String` output becomes an artifact with a `TextPart`, a `List` one artifact per element, and any other value an artifact with a `DataPart`.
+  `inputConverter(..)`, `outputConverter(..)` and `outputElementConverter(..)` replace them.
+- **Human in the loop.** An interruption of the agent moves the task to input-required, with its payload converted to parts by the `interruptionPayloadConverter(..)`, and the next message of the task resumes the run with its parts converted by the `resumeValueConverter(..)`, which requires a `CheckpointFeature`.
+- **Features.** The wrapped agent runs as a subagent, so the run-level features, like `CheckpointFeature` and `SessionFeature`, are enabled on the `ConvertingAgent`.
+- **Task.** Every call is handled as a task, completed with the artifacts of the output, or failed when the run fails, and cancelling the task cancels the run.
+
+`spring-ai-agent-a2a-test-support` provides an in-process transport, `InProcessClientTransport`, to test a client against an A2A server without network.
 
 ## Features
 
