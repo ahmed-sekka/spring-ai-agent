@@ -31,7 +31,6 @@ import org.springframework.ai.agent.graph.GraphAgent;
 import org.springframework.ai.agent.graph.builtins.AgentNodes;
 import org.springframework.ai.agent.session.SessionFeature;
 import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
@@ -82,7 +81,7 @@ class RunIdentityTests {
 
 		assertThat(this.agent.result("again", new RunIdentification(this.session, "r2")).output())
 			.isEqualTo("reply #2 after 3 message(s)");
-		assertThat(texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
+		assertThat(TestMessages.texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
 				"reply #1 after 1 message(s)", "again", "reply #2 after 3 message(s)");
 	}
 
@@ -100,7 +99,7 @@ class RunIdentityTests {
 
 		assertThat(this.agent.result("hello", attempt).output()).isEqualTo("reply #1 after 1 message(s)");
 		assertThat(this.replies).hasValue(1);
-		assertThat(texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
+		assertThat(TestMessages.texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
 				"reply #1 after 1 message(s)");
 	}
 
@@ -116,7 +115,7 @@ class RunIdentityTests {
 		assertThat(this.sessions.getActiveMessages(this.session)).isEmpty();
 
 		assertThat(this.agent.result("hello", attempt).output()).isEqualTo("reply #2 after 1 message(s)");
-		assertThat(texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
+		assertThat(TestMessages.texts(this.sessions.getActiveMessages(this.session))).containsExactly("hello",
 				"reply #2 after 1 message(s)");
 	}
 
@@ -153,10 +152,6 @@ class RunIdentityTests {
 			.enable(new SessionFeature(this.sessions))
 			.enable(new CheckpointFeature())
 			.build();
-	}
-
-	private static List<String> texts(List<Message> messages) {
-		return messages.stream().map(Message::getText).toList();
 	}
 
 }

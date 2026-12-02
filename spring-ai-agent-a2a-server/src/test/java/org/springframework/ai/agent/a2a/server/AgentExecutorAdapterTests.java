@@ -16,15 +16,12 @@
 
 package org.springframework.ai.agent.a2a.server;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,6 +29,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
 import org.a2aproject.sdk.client.Client;
+import org.a2aproject.sdk.client.ClientBuilder;
 import org.a2aproject.sdk.client.ClientEvent;
 import org.a2aproject.sdk.client.TaskEvent;
 import org.a2aproject.sdk.client.TaskUpdateEvent;
@@ -39,15 +37,10 @@ import org.a2aproject.sdk.client.config.ClientConfig;
 import org.a2aproject.sdk.server.agentexecution.RequestContext;
 import org.a2aproject.sdk.server.events.InMemoryQueueManager;
 import org.a2aproject.sdk.server.events.MainEventBus;
-import org.a2aproject.sdk.server.events.MainEventBusProcessor;
-import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.tasks.AgentEmitter;
-import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
 import org.a2aproject.sdk.spec.A2AClientException;
-import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
-import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.CancelTaskParams;
 import org.a2aproject.sdk.spec.DataPart;
@@ -61,8 +54,7 @@ import org.a2aproject.sdk.spec.TaskNotCancelableError;
 import org.a2aproject.sdk.spec.TaskQueryParams;
 import org.a2aproject.sdk.spec.TaskState;
 import org.a2aproject.sdk.spec.TextPart;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -73,15 +65,12 @@ import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.a2a.test.client.ExpectingClient;
-import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransport;
-import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportConfig;
-import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportProvider;
+import org.springframework.ai.agent.a2a.test.server.A2ATestServer;
 import org.springframework.ai.agent.chatclient.TurnHook;
 import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.agent.serialization.SerializableStorage.Key;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
-import org.springframework.util.ReflectionUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -92,18 +81,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AgentExecutorAdapterTests {
 
-	private static ExecutorService executor;
-
 	private AgentExecutorAdapter agentExecutor;
 
-	@BeforeAll
-	static void startExecutor() {
-		executor = Executors.newCachedThreadPool();
-	}
+	private final List<A2ATestServer> servers = new ArrayList<>();
 
-	@AfterAll
-	static void stopExecutor() {
-		executor.shutdownNow();
+	@AfterEach
+	void stopServers() {
+		this.servers.forEach(A2ATestServer::close);
 	}
 
 	/**
@@ -111,7 +95,6 @@ class AgentExecutorAdapterTests {
 	 * <ul>
 	 * <li>sets up A2A infrastructure</li>
 	 * <li>wraps the agent as an {@link AgentExecutorAdapter}</li>
-	 * <li>creates a card describing that server executor</li>
 	 * <li>creates an A2A client that connects to this executor server (using in-process
 	 * transport)</li>
 	 * <li>returns that client object.</li>
@@ -119,49 +102,14 @@ class AgentExecutorAdapterTests {
 	 */
 	private Client clientTalkingTo(Agent<List<Part<?>>, List<Artifact>> agent, boolean clientStreaming)
 			throws Exception {
-		AgentCard card = AgentCard.builder()
-			.name("test-agent")
-			.description("Agent under test")
-			.version("1.0")
-			.capabilities(AgentCapabilities.builder().streaming(true).build())
-			.defaultInputModes(List.of("text"))
-			.defaultOutputModes(List.of("text"))
-			.skills(List.of())
-			.supportedInterfaces(
-					List.of(new AgentInterface(InProcessClientTransportProvider.PROTOCOL, "inprocess://test")))
-			.build();
-
 		this.agentExecutor = new AgentExecutorAdapter(agent);
+		A2ATestServer server = new A2ATestServer(this.agentExecutor);
+		this.servers.add(server);
 
-		InMemoryTaskStore taskStore = new InMemoryTaskStore();
-		MainEventBus eventBus = new MainEventBus();
-		InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
-		// Push notifications are not under test: a no-op sender is enough
-		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, (event, task) -> {
-		}, queueManager);
-		eventBusProcessor.start();
-		DefaultRequestHandler handler = DefaultRequestHandler.builder()
-			.agentExecutor(this.agentExecutor)
-			.taskStore(taskStore)
-			.queueManager(queueManager)
-			.pushConfigStore(new InMemoryPushNotificationConfigStore())
-			.mainEventBusProcessor(eventBusProcessor)
-			.executor(executor)
-			.eventConsumerExecutor(executor)
-			.authorizationRequired(false)
-			.pushNotificationsEnabled(false)
-			.build();
-		// To prevent timeouts in the non-streaming, non-trivial cases. The value cannot
-		// be
-		// configured outside of a CDI environment
-		Field field = ReflectionUtils.findField(DefaultRequestHandler.class, "consumptionCompletionTimeoutSeconds");
-		ReflectionUtils.makeAccessible(field);
-		ReflectionUtils.setField(field, handler, 10);
-
-		return Client.builder(card)
-			.clientConfig(new ClientConfig.Builder().setStreaming(clientStreaming).build())
-			.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler))
-			.build();
+		ClientBuilder builder = Client.builder(A2ATestServer.inProcessCard(true))
+			.clientConfig(new ClientConfig.Builder().setStreaming(clientStreaming).build());
+		server.inProcessTransport().accept(builder);
+		return builder.build();
 	}
 
 	/**

@@ -16,8 +16,6 @@
 
 package org.springframework.ai.agent.integration;
 
-import java.util.List;
-
 import org.junit.jupiter.api.Test;
 
 import org.springframework.ai.agent.Agent;
@@ -28,7 +26,6 @@ import org.springframework.ai.agent.graph.builtins.ToolCallLoop;
 import org.springframework.ai.agent.session.SessionFeature;
 import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionService;
@@ -77,16 +74,17 @@ class ConversationMemoryTests {
 		// Same session, a new run: the conversation continues
 		assertThat(agent.result("Which city and month did I mention?", RunIdentification.forSession("trip-1")).output())
 			.isEqualTo("You mentioned Paris, in October");
-		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly(
+		assertThat(TestMessages.texts(chatModel.lastPrompt().getInstructions())).containsExactly(
 				"I am planning a trip to Paris in October.", "Paris is lovely in October",
 				"Which city and month did I mention?");
 		// Compacted after the second turn
-		assertThat(texts(this.sessions.getActiveMessages("trip-1")))
+		assertThat(TestMessages.texts(this.sessions.getActiveMessages("trip-1")))
 			.containsExactly("Which city and month did I mention?", "You mentioned Paris, in October");
 
 		// A new session starts empty
 		agent.result("Which city did I mention?", RunIdentification.forSession("trip-2"));
-		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly("Which city did I mention?");
+		assertThat(TestMessages.texts(chatModel.lastPrompt().getInstructions()))
+			.containsExactly("Which city did I mention?");
 	}
 
 	@Test
@@ -101,14 +99,10 @@ class ConversationMemoryTests {
 		assertThat(agent.result("What is my name?", RunIdentification.forSession("chat-1")).output())
 			.isEqualTo("Your name is Alice");
 
-		assertThat(texts(chatModel.lastPrompt().getInstructions())).containsExactly("My name is Alice. Remember it.",
-				"Nice to meet you, Alice", "What is my name?");
-		assertThat(texts(this.sessions.getActiveMessages("chat-1"))).containsExactly("My name is Alice. Remember it.",
-				"Nice to meet you, Alice", "What is my name?", "Your name is Alice");
-	}
-
-	private static List<String> texts(List<Message> messages) {
-		return messages.stream().map(Message::getText).toList();
+		assertThat(TestMessages.texts(chatModel.lastPrompt().getInstructions()))
+			.containsExactly("My name is Alice. Remember it.", "Nice to meet you, Alice", "What is my name?");
+		assertThat(TestMessages.texts(this.sessions.getActiveMessages("chat-1"))).containsExactly(
+				"My name is Alice. Remember it.", "Nice to meet you, Alice", "What is my name?", "Your name is Alice");
 	}
 
 }

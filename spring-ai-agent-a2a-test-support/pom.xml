@@ -38,6 +38,12 @@
 	<dependencies>
 
 		<dependency>
+			<groupId>org.springframework.experimental.ai</groupId>
+			<artifactId>spring-ai-agent</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+
+		<dependency>
 			<groupId>org.a2aproject.sdk</groupId>
 			<artifactId>a2a-java-sdk-client</artifactId>
 		</dependency>
@@ -46,6 +52,16 @@
 			<groupId>org.a2aproject.sdk</groupId>
 			<artifactId>a2a-java-sdk-server-common</artifactId>
 		</dependency>
+
+		<dependency>
+			<groupId>org.a2aproject.sdk</groupId>
+			<artifactId>a2a-java-sdk-transport-jsonrpc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers</artifactId>
+		</dependency>
+
 		<dependency>
 			<groupId>org.assertj</groupId>
 			<artifactId>assertj-core</artifactId>

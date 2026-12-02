@@ -16,38 +16,27 @@
 
 package org.springframework.ai.agent.a2a.client;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.a2aproject.sdk.server.agentexecution.AgentExecutor;
 import org.a2aproject.sdk.server.agentexecution.RequestContext;
-import org.a2aproject.sdk.server.events.InMemoryQueueManager;
-import org.a2aproject.sdk.server.events.MainEventBus;
-import org.a2aproject.sdk.server.events.MainEventBusProcessor;
-import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.requesthandlers.RequestHandler;
 import org.a2aproject.sdk.server.tasks.AgentEmitter;
-import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
-import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
 import org.a2aproject.sdk.spec.A2AError;
-import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
-import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.GetExtendedAgentCardParams;
 import org.a2aproject.sdk.spec.Part;
 import org.a2aproject.sdk.spec.TaskState;
 import org.a2aproject.sdk.spec.TextPart;
 import org.a2aproject.sdk.spec.UnsupportedOperationError;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,13 +52,13 @@ import org.springframework.ai.agent.RunException;
 import org.springframework.ai.agent.RunIdentification;
 import org.springframework.ai.agent.a2a.client.A2AClientEvent.A2ATaskEvent;
 import org.springframework.ai.agent.a2a.client.A2AClientEvent.A2ATaskUpdateEvent;
+import org.springframework.ai.agent.a2a.test.server.A2ATestServer;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransport;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportConfig;
 import org.springframework.ai.agent.a2a.test.transport.InProcessClientTransportProvider;
 import org.springframework.ai.agent.checkpoint.CheckpointFeature;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.util.ReflectionUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -81,70 +70,25 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 class A2ANativeRemoteAgentTests {
 
-	private static ExecutorService executor;
+	private final List<A2ATestServer> servers = new ArrayList<>();
 
-	@BeforeAll
-	static void startExecutor() {
-		executor = Executors.newCachedThreadPool();
+	@AfterEach
+	void stopServers() {
+		this.servers.forEach(A2ATestServer::close);
 	}
 
-	@AfterAll
-	static void stopExecutor() {
-		executor.shutdownNow();
-	}
-
-	private static AgentCard.Builder cardBuilder(boolean streaming) {
-		return AgentCard.builder()
-			.name("test-agent")
-			.description("Agent under test")
-			.version("1.0")
-			.capabilities(AgentCapabilities.builder().streaming(streaming).build())
-			.defaultInputModes(List.of("text"))
-			.defaultOutputModes(List.of("text"))
-			.skills(List.of())
-			.supportedInterfaces(
-					List.of(new AgentInterface(InProcessClientTransportProvider.PROTOCOL, "inprocess://test")));
-	}
-
-	private A2ANativeRemoteAgent agentFor(AgentExecutor agentExecutor, boolean serverSupportsStreaming)
-			throws Exception {
-		AgentCard card = cardBuilder(serverSupportsStreaming).build();
-		InMemoryTaskStore taskStore = new InMemoryTaskStore();
-		MainEventBus eventBus = new MainEventBus();
-		InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
-		// Push notifications are not under test: a no-op sender is enough.
-		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, (event, task) -> {
-		}, queueManager);
-		eventBusProcessor.start();
-
-		DefaultRequestHandler handler = DefaultRequestHandler.builder()
-			.agentExecutor(agentExecutor)
-			.taskStore(taskStore)
-			.queueManager(queueManager)
-			.pushConfigStore(new InMemoryPushNotificationConfigStore())
-			.mainEventBusProcessor(eventBusProcessor)
-			.executor(executor)
-			.eventConsumerExecutor(executor)
-			.authorizationRequired(false)
-			.pushNotificationsEnabled(false)
-			.build();
-
-		// To prevent timeouts in the non-streaming, non-trivial cases.
-		// value not configurable out of CDI env...
-		Field f = ReflectionUtils.findField(DefaultRequestHandler.class, "consumptionCompletionTimeoutSeconds");
-		ReflectionUtils.makeAccessible(f);
-		ReflectionUtils.setField(f, handler, 10);
-
-		return A2ANativeRemoteAgent.builder(card)
-			.configureClient(
-					cb -> cb.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler)))
+	private A2ANativeRemoteAgent agentFor(AgentExecutor agentExecutor, boolean serverSupportsStreaming) {
+		A2ATestServer server = new A2ATestServer(agentExecutor);
+		this.servers.add(server);
+		return A2ANativeRemoteAgent.builder(A2ATestServer.inProcessCard(serverSupportsStreaming))
+			.configureClient(server.inProcessTransport())
 			.enable(new CheckpointFeature())
 			.build();
 	}
 
 	@Test
 	void inProcessTransportReturnsExtendedAgentCard() throws Exception {
-		AgentCard card = cardBuilder(true).build();
+		AgentCard card = A2ATestServer.inProcessCard(true);
 		// The handler is never invoked for the extended card.
 		RequestHandler handler = (RequestHandler) Proxy.newProxyInstance(getClass().getClassLoader(),
 				new Class<?>[] { RequestHandler.class }, (proxy, method, args) -> {
@@ -385,7 +329,8 @@ class A2ANativeRemoteAgentTests {
 	void nameAndDescription() throws Exception {
 		A2ANativeRemoteAgent agent = agentFor((context, emitter) -> emitter.complete(), false);
 
-		// Both come from the agent card advertised by the server (see cardBuilder())
+		// Both come from the agent card advertised by the server (see
+		// A2ATestServer#cardBuilder)
 		assertThat(agent.getName()).isEqualTo("test-agent");
 		assertThat(agent.getDescription()).isEqualTo("Agent under test");
 	}

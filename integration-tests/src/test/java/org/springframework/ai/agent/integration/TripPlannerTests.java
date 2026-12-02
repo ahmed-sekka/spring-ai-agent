@@ -106,7 +106,7 @@ class TripPlannerTests {
 
 		// The researcher answers with its own model and tools, in its own conversation
 		Prompt researchPrompt = researcherModel.getPrompts().get(0);
-		assertThat(texts(researchPrompt.getInstructions()))
+		assertThat(TestMessages.texts(researchPrompt.getInstructions()))
 			.containsExactly("What is the weather and which events are on in Lisbon? Use your tools.");
 		assertThat(toolNames(researchPrompt)).containsExactly("getWeather", "findEvents");
 		assertThat(eventSearches).hasValue(1);
@@ -120,7 +120,7 @@ class TripPlannerTests {
 		assertThat(roles).containsExactly("packing assistant");
 
 		// The owner's last step sees its own conversation, tools and role again
-		assertThat(texts(ownerModel.lastPrompt().getInstructions())).containsExactly(
+		assertThat(TestMessages.texts(ownerModel.lastPrompt().getInstructions())).containsExactly(
 				"Research notes: Sunny, a jazz festival", "Packing advice: Sunglasses",
 				"Write a two-line trip brief from the research notes and packing advice above.");
 		assertThat(toolNames(ownerModel.lastPrompt())).containsExactly("getWeather", "getCurrency");
@@ -218,11 +218,7 @@ class TripPlannerTests {
 	}
 
 	private static String contents(ExecutionContext context) {
-		return String.join("\n", texts(context.getConversation().getMessages()));
-	}
-
-	private static List<String> texts(List<Message> messages) {
-		return messages.stream().map(Message::getText).toList();
+		return String.join("\n", TestMessages.texts(context.getConversation().getMessages()));
 	}
 
 	private static List<String> toolNames(Prompt prompt) {
