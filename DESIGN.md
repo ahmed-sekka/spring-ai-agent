@@ -14,7 +14,7 @@
   A subagent is *another* agent, with its own model, tools, instructions, features and conversation.
   Both run on a context nested in the one of their parent.
 - **Java and Kotlin.** [Kotlin extensions and DSL](#kotlin-extensions-and-dsl) are provided where they bring a real benefit.
-- **Integrates any agent.** `Agent<I, O>` can expose external or remote agents, for example through [A2A](#a2a).
+- **Integrates any agent.** `Agent<I, O>` can expose an existing `ChatClient`, see [Integration with `ChatClient`](#integration-with-chatclient), or external and remote agents, for example through [A2A](#a2a).
 - **A virtual thread-friendly programming model**, for both synchronous and asynchronous runs, while providing Java 17 compatibility if needed.
 
 ## Agents
