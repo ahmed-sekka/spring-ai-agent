@@ -227,7 +227,7 @@ class ChatClientAgentTests {
 	@Test
 	void nestedInGraphSeesOuterMessagesAndReportsToOuterFeatures() {
 		ScriptedChatModel chatModel = new ScriptedChatModel().reply("Take sunglasses");
-		ChatClientAgent<String, String> advisor = ChatClientAgent.of(ChatClient.create(chatModel));
+		Agent<String, String> advisor = ChatClientAgent.of(ChatClient.create(chatModel));
 
 		Node<String, String> context = AgentNodes.builder("context")
 			.inputType(String.class)
@@ -302,8 +302,7 @@ class ChatClientAgentTests {
 			.content("Take sunglasses")
 			.properties(Map.of("model", "scripted"))
 			.build();
-		ChatClientAgent<String, String> advisor = ChatClientAgent
-			.of(ChatClient.create(new ScriptedChatModel().reply(reply)));
+		Agent<String, String> advisor = ChatClientAgent.of(ChatClient.create(new ScriptedChatModel().reply(reply)));
 		List<Message> outerMessages = new ArrayList<>();
 		Node<String, String> check = AgentNodes.builder("check")
 			.inputType(String.class)

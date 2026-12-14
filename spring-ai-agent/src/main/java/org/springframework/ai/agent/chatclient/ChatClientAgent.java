@@ -121,7 +121,7 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 	/**
 	 * Create an agent with {@code String} input and output.
 	 */
-	public static ChatClientAgent<String, String> of(ChatClient chatClient) {
+	public static Agent<String, String> of(ChatClient chatClient) {
 		return builder(chatClient).build();
 	}
 
@@ -129,7 +129,7 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 	 * Create an agent with {@code String} input and structured output.
 	 * @see Builder#outputType(Class)
 	 */
-	public static <O> ChatClientAgent<String, O> of(ChatClient chatClient, Class<O> outputType) {
+	public static <O> Agent<String, O> of(ChatClient chatClient, Class<O> outputType) {
 		return builder(chatClient).outputType(outputType).build();
 	}
 
@@ -293,7 +293,7 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 		/**
 		 * Build the agent.
 		 */
-		public ChatClientAgent<I, O> build() {
+		public Agent<I, O> build() {
 			return new ChatClientAgent<>(this);
 		}
 

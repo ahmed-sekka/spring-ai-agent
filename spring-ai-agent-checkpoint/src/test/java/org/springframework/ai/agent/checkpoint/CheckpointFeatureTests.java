@@ -877,7 +877,7 @@ class CheckpointFeatureTests {
 			.reply("Sunny in Paris");
 		WeatherTools weatherTools = new WeatherTools();
 		ChatClient chatClient = ChatClient.builder(chatModel).defaultTools(weatherTools).build();
-		ChatClientAgent<String, String> researcher = ChatClientAgent.of(chatClient);
+		Agent<String, String> researcher = ChatClientAgent.of(chatClient);
 
 		var outerMessages = new AtomicReference<List<Message>>();
 		Node<String, String> check = AgentNodes.builder("check")
