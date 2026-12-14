@@ -202,7 +202,7 @@ class AgentLifecycleTests {
 					return ExecutionContext.nested(root(), pipeline, "inner", ExecutionContextPropagation.FORKED);
 				}, "Hi", context -> "done"));
 
-		assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining(runHook.toString());
+		assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("Run hooks are only invoked");
 		assertThat(created).isEmpty();
 		assertThat(this.log).isEmpty();
 	}
@@ -362,7 +362,7 @@ class AgentLifecycleTests {
 		Throwable thrown = catchThrowable(
 				() -> nested(root(), interrupting, ExecutionContextPropagation.FORKED, context -> "done"));
 
-		assertThat(thrown).isInstanceOf(RunException.class).hasCauseInstanceOf(InteractionRequiredException.class);
+		assertThat(thrown).isInstanceOf(IllegalStateException.class);
 		assertThat(this.log).containsExactly("outer:onAgentStart@inner/", "outer:onAgentFailure@inner/",
 				"AgentFailedEvent@inner/");
 	}

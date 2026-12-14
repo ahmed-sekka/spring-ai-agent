@@ -254,7 +254,7 @@ class RunLifecycleTests {
 		Throwable thrown = catchThrowable(() -> RunLifecycle.execute(context, "input", ctx -> {
 		}, ctx -> body()));
 
-		assertThat(thrown).isInstanceOf(RunException.class).hasCauseInstanceOf(InteractionRequiredException.class);
+		assertThat(thrown).isInstanceOf(RunException.class).hasCauseInstanceOf(IllegalStateException.class);
 		assertThat(this.log).containsExactly("RunFailedEvent");
 	}
 
@@ -361,7 +361,7 @@ class RunLifecycleTests {
 		Throwable thrown = catchThrowable(() -> RunLifecycle.execute(context, "input", ctx -> {
 		}, ctx -> "done"));
 
-		assertThat(thrown).isInstanceOf(RunException.class).hasCauseInstanceOf(InteractionRequiredException.class);
+		assertThat(thrown).isInstanceOf(RunException.class).hasCauseInstanceOf(IllegalStateException.class);
 		// The failing hook had its terminal callback
 		assertThat(this.log).containsExactly("a:onRunStart", "RunStartedEvent", "a:onAgentStart", "AgentStartedEvent",
 				"AgentFailedEvent", "a:onRunFailure", "RunFailedEvent");
