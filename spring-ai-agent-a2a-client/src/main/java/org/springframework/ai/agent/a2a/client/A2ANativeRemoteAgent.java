@@ -16,8 +16,10 @@
 
 package org.springframework.ai.agent.a2a.client;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,7 +46,10 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.CancelTaskParams;
 import org.a2aproject.sdk.spec.DataPart;
+import org.a2aproject.sdk.spec.FileContent;
 import org.a2aproject.sdk.spec.FilePart;
+import org.a2aproject.sdk.spec.FileWithBytes;
+import org.a2aproject.sdk.spec.FileWithUri;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
 import org.a2aproject.sdk.spec.MessageSendParams;
@@ -70,9 +75,12 @@ import org.springframework.ai.agent.chatclient.TurnHook;
 import org.springframework.ai.agent.serialization.SerializableStorage.Key;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.messages.part.MediaPart;
 import org.springframework.ai.chat.messages.part.MessagePart;
+import org.springframework.ai.content.Media;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.Assert;
+import org.springframework.util.MimeTypeUtils;
 
 /**
  * An {@link org.springframework.ai.agent.Agent} standing for a remote A2A agent, in
@@ -228,8 +236,7 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 
 	private static MessagePart toSpringAIMessagePart(Part<?> a2a) {
 		if (a2a instanceof FilePart fp) {
-			throw new UnsupportedOperationException("TODO");
-			// return new MediaPart();
+			return toMediaPart(fp);
 		}
 		else if (a2a instanceof TextPart tp) {
 			return new org.springframework.ai.chat.messages.part.TextPart(tp.text(), null, Collections.emptyMap());
@@ -241,6 +248,36 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 		else {
 			throw new IllegalStateException();
 		}
+	}
+
+	private static MediaPart toMediaPart(FilePart filePart) {
+		FileContent file = filePart.file();
+		Media.Builder media = Media.builder().mimeType(MimeTypeUtils.parseMimeType(file.mimeType()));
+		if (file instanceof FileWithBytes withBytes) {
+			media.data(Base64.getDecoder().decode(withBytes.bytes()));
+		}
+		else if (file instanceof FileWithUri withUri) {
+			media.data(URI.create(withUri.uri()));
+		}
+		else {
+			throw new IllegalStateException("Unsupported file content: " + file.getClass().getName());
+		}
+		media.name(file.name());
+		return new MediaPart(media.build(), null, attributes(filePart.metadata()));
+	}
+
+	// Only string metadata values fit the string attributes of a message part.
+	private static Map<String, String> attributes(@Nullable Map<String, Object> metadata) {
+		if (metadata == null || metadata.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<String, String> attributes = new LinkedHashMap<>();
+		metadata.forEach((key, value) -> {
+			if (value instanceof String stringValue) {
+				attributes.put(key, stringValue);
+			}
+		});
+		return attributes;
 	}
 
 	private static String concatenatedTextOf(@Nullable Message msg) {
