@@ -21,13 +21,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.a2aproject.sdk.client.ClientBuilder;
+import org.a2aproject.sdk.client.transport.spi.interceptors.ClientCallContext;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.Artifact;
 import org.a2aproject.sdk.spec.DataPart;
 import org.a2aproject.sdk.spec.Part;
 import org.a2aproject.sdk.spec.TextPart;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 import org.springframework.ai.agent.AbstractAgentBuilder;
@@ -91,6 +94,16 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 	 */
 	public A2ARemoteAgentBuilder<I, O> configureClient(Consumer<ClientBuilder> clientBuilderCustomizer) {
 		this.nativeBuilder.configureClient(clientBuilderCustomizer);
+		return self();
+	}
+
+	/**
+	 * Set how the call context of a call to the remote agent is created.
+	 * @see A2ANativeRemoteAgentBuilder#callContext(Function)
+	 */
+	public A2ARemoteAgentBuilder<I, O> callContext(
+			Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory) {
+		this.nativeBuilder.callContext(callContextFactory);
 		return self();
 	}
 

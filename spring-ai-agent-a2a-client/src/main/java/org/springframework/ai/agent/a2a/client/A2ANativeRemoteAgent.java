@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.a2aproject.sdk.client.Client;
@@ -37,6 +38,7 @@ import org.a2aproject.sdk.client.ClientEvent;
 import org.a2aproject.sdk.client.MessageEvent;
 import org.a2aproject.sdk.client.TaskEvent;
 import org.a2aproject.sdk.client.TaskUpdateEvent;
+import org.a2aproject.sdk.client.transport.spi.interceptors.ClientCallContext;
 import org.a2aproject.sdk.spec.A2AClientException;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.Artifact;
@@ -106,11 +108,14 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 
 	private final Duration timeout;
 
+	private final Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory;
+
 	A2ANativeRemoteAgent(A2ANativeRemoteAgentBuilder builder, Client streamingClient, Client nonStreamingClient) {
 		super(builder, PARTS, ARTIFACTS);
 		this.streamingClient = streamingClient;
 		this.nonStreamingClient = nonStreamingClient;
 		this.timeout = builder.timeout;
+		this.callContextFactory = builder.callContextFactory;
 	}
 
 	/**
@@ -156,7 +161,8 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 		RunIdentification runId = context.getRunId();
 		try {
 			var clientToUse = context.isModelStreaming() ? this.streamingClient : this.nonStreamingClient;
-			clientToUse.sendMessage(params, List.of(consumer), errorHandler(clientToUse, consumer), null);
+			ClientCallContext ccc = this.callContextFactory.apply(context);
+			clientToUse.sendMessage(params, List.of(consumer), errorHandler(clientToUse, consumer), ccc);
 		}
 		catch (A2AClientException ex) {
 			throw new RunException(runId, ex);
@@ -277,8 +283,9 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 			if (taskId != null) {
 				// If we're resuming from an already open task, make sure to re-synch our
 				// view of the artifacts first
-				var task = A2ANativeRemoteAgent.this.nonStreamingClient
-					.getTask(TaskQueryParams.builder().id(taskId).build());
+				var task = A2ANativeRemoteAgent.this.nonStreamingClient.getTask(
+						TaskQueryParams.builder().id(taskId).build(),
+						A2ANativeRemoteAgent.this.callContextFactory.apply(context));
 				resetArtifactsIfPresent(task);
 			}
 

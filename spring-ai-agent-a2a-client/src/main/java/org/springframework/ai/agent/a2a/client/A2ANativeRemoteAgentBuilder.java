@@ -18,6 +18,7 @@ package org.springframework.ai.agent.a2a.client;
 
 import java.time.Duration;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.a2aproject.sdk.client.Client;
 import org.a2aproject.sdk.client.ClientBuilder;
@@ -25,11 +26,13 @@ import org.a2aproject.sdk.client.config.ClientConfig;
 import org.a2aproject.sdk.client.config.ClientConfig.Builder;
 import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransport;
 import org.a2aproject.sdk.client.transport.jsonrpc.JSONRPCTransportConfigBuilder;
+import org.a2aproject.sdk.client.transport.spi.interceptors.ClientCallContext;
 import org.a2aproject.sdk.spec.A2AClientException;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.agent.AbstractAgentBuilder;
+import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.util.Assert;
 
 /**
@@ -49,6 +52,8 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 	};
 
 	protected Duration timeout = Duration.ofMinutes(5);
+
+	protected Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory = context -> null;
 
 	/**
 	 * Create a builder for the remote agent of the given agent card.
@@ -86,6 +91,17 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 	public A2ANativeRemoteAgentBuilder timeout(Duration timeout) {
 		Assert.notNull(timeout, "timeout must not be null");
 		this.timeout = timeout;
+		return self();
+	}
+
+	/**
+	 * Set how the {@link ClientCallContext} of a call to the remote agent is created from
+	 * the current {@link ExecutionContext}, with no call context by default.
+	 */
+	public A2ANativeRemoteAgentBuilder callContext(
+			Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory) {
+		Assert.notNull(callContextFactory, "callContextFactory must not be null");
+		this.callContextFactory = callContextFactory;
 		return self();
 	}
 
