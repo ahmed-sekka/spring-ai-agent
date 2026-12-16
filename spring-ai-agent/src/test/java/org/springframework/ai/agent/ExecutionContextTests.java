@@ -258,13 +258,19 @@ class ExecutionContextTests {
 	}
 
 	@Test
-	void primitiveAttributeKeysWorkWithBoxedValuesAndNestedOverrides() {
+	void primitiveAttributeKeyIsEqualToWrapperAttributeKey() {
 		AttributeKey<Integer> limit = AttributeKey.of("limit", int.class);
-		assertThat(limit).isEqualTo(LIMIT);
+		assertThat(limit.type()).isEqualTo(Integer.class);
+		assertThat(limit).isEqualTo(LIMIT).hasSameHashCodeAs(LIMIT);
+	}
+
+	@Test
+	void primitiveAttributeKeyCanBeSetAndOverriddenInNestedContext() {
+		AttributeKey<Integer> limit = AttributeKey.of("limit", int.class);
 		ExecutionContext root = TestContexts.root();
 		root.setAttribute(limit, 10);
-
 		assertThat(root.requireAttribute(limit)).isEqualTo(10);
+
 		ExecutionContextPropagation propagation = ExecutionContextPropagation.builder()
 			.attributeValue(limit, 5)
 			.build();

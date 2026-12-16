@@ -27,4 +27,4 @@ package org.springframework.ai.agent
  *
  * @author Sebastien Deleuze
  */
-inline fun <reified T : Any> attributeKey(name: String): AttributeKey<T> = AttributeKey.of(name, T::class.javaObjectType)
+inline fun <reified T : Any> attributeKey(name: String): AttributeKey<T> = AttributeKey.of(name, T::class.java)
