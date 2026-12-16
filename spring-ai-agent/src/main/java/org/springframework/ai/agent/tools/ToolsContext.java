@@ -16,21 +16,28 @@
 
 package org.springframework.ai.agent.tools;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.ai.agent.ExecutionContext;
+import org.springframework.ai.agent.model.ModelAccessor;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallCompletedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallFailedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.execution.DefaultToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.resolution.StaticToolCallbackResolver;
 import org.springframework.ai.tool.resolution.ToolCallbackResolver;
+import org.springframework.ai.tool.support.ToolUtils;
+import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
 
 /**
  * The tools of an agent, executing the tool calls requested by its model.
@@ -52,10 +59,40 @@ public class ToolsContext {
 	/**
 	 * Create a context with the given tools, resolved by name.
 	 * @param toolCallbacks the tools, copied
+	 * @throws IllegalStateException if several tools have the same name
 	 */
 	public ToolsContext(List<ToolCallback> toolCallbacks) {
+		Assert.noNullElements(toolCallbacks, "toolCallbacks must not contain null elements");
+		List<String> duplicateToolNames = ToolUtils.getDuplicateToolNames(toolCallbacks);
+		Assert.state(duplicateToolNames.isEmpty(),
+				() -> "Multiple tools with the same name (" + String.join(", ", duplicateToolNames)
+						+ "), check the tools of the agent and of the model default options");
 		this.toolCallbacks = List.copyOf(toolCallbacks);
 		this.toolCallbackResolver = new StaticToolCallbackResolver(this.toolCallbacks);
+	}
+
+	/**
+	 * Create a context with the tools of the default options of the given model accessor,
+	 * if any, followed by the given tools, resolved by name. The tools of the default
+	 * options are read once, when creating this context.
+	 * @param modelAccessor the accessor providing the default options of the model
+	 * @param toolCallbacks the tools, copied
+	 * @throws IllegalStateException if several tools have the same name
+	 * @see ModelAccessor#getDefaultOptions()
+	 */
+	public ToolsContext(ModelAccessor modelAccessor, List<ToolCallback> toolCallbacks) {
+		this(withDefaultToolCallbacks(modelAccessor.getDefaultOptions(), toolCallbacks));
+	}
+
+	private static List<ToolCallback> withDefaultToolCallbacks(ChatOptions defaultOptions,
+			List<ToolCallback> toolCallbacks) {
+		if (!(defaultOptions instanceof ToolCallingChatOptions options)
+				|| CollectionUtils.isEmpty(options.getToolCallbacks())) {
+			return toolCallbacks;
+		}
+		List<ToolCallback> merged = new ArrayList<>(options.getToolCallbacks());
+		merged.addAll(toolCallbacks);
+		return merged;
 	}
 
 	/**

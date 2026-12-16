@@ -88,14 +88,16 @@ public class ModelGraphAgentBuilder<I, O> extends AbstractAgentBuilder<ModelGrap
 	}
 
 	/**
-	 * Build a model-aware agent.
+	 * Build a model-aware agent, with the tools of the model default options, if any,
+	 * followed by the tools of this builder, see
+	 * {@link ToolsContext#ToolsContext(ModelAccessor, List)}.
 	 * @throws IllegalStateException if the graph contains nodes that need another context
-	 * than a {@link ModelExecutionContext}
+	 * than a {@link ModelExecutionContext}, or if several tools have the same name
 	 */
 	public ModelGraphAgent<I, O> build() {
 		GraphAgent.checkContextType(this.graph, ModelExecutionContext.class, "");
-		return new ModelGraphAgent<>(this.graph, this, this.modelAccessor, new ToolsContext(this.toolCallbacks),
-				this.instructions);
+		return new ModelGraphAgent<>(this.graph, this, this.modelAccessor,
+				new ToolsContext(this.modelAccessor, this.toolCallbacks), this.instructions);
 	}
 
 }

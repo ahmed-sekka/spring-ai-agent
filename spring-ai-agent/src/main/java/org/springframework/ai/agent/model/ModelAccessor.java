@@ -74,7 +74,9 @@ public interface ModelAccessor {
 	}
 
 	/**
-	 * Return the default model options, combined with the agent's tools.
+	 * Return the default model options, sent with each model call of the agent. Their
+	 * tools, if any, are available along with the agent's tools, see
+	 * {@link org.springframework.ai.agent.tools.ToolsContext#ToolsContext(ModelAccessor, java.util.List)}.
 	 * <p>
 	 * Return empty options by default.
 	 */

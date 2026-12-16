@@ -99,18 +99,23 @@ public final class ModelExecutionContext extends ExecutionContext {
 	/**
 	 * Create a top-level context using the given model and tools, publishing its events
 	 * to the given pipeline, typically bound to the run, see
-	 * {@link ExecutionPipeline#withListeners(java.util.function.Function)}.
+	 * {@link ExecutionPipeline#withListeners(java.util.function.Function)}. The tools of
+	 * the model default options, if any, are available too, see
+	 * {@link ToolsContext#ToolsContext(ModelAccessor, List)}.
 	 * @throws IllegalArgumentException if the pipeline has listeners and is not bound to
 	 * the run
+	 * @throws IllegalStateException if several tools have the same name
 	 */
 	public static ModelExecutionContext root(RunIdentification runId, ExecutionPipeline pipeline,
 			ModelAccessor modelAccessor, List<ToolCallback> toolCallbacks) {
-		return root(runId, pipeline, modelAccessor, new ToolsContext(toolCallbacks));
+		return root(runId, pipeline, modelAccessor, new ToolsContext(modelAccessor, toolCallbacks));
 	}
 
 	/**
 	 * Variant of {@link #root(RunIdentification, ExecutionPipeline, ModelAccessor, List)}
-	 * with a {@link ToolsContext}.
+	 * with a {@link ToolsContext}, defining all the tools available to the model: the
+	 * tools of the model default options are only available if included, see
+	 * {@link ToolsContext#ToolsContext(ModelAccessor, List)}.
 	 */
 	public static ModelExecutionContext root(RunIdentification runId, ExecutionPipeline pipeline,
 			ModelAccessor modelAccessor, ToolsContext toolsContext) {
@@ -132,19 +137,25 @@ public final class ModelExecutionContext extends ExecutionContext {
 
 	/**
 	 * Create a context nested in {@code parentContext}, of any kind, typically the
-	 * context of the outer agent, for a subagent with the given model and tools.
+	 * context of the outer agent, for a subagent with the given model and tools. The
+	 * tools of the model default options, if any, are available too, see
+	 * {@link ToolsContext#ToolsContext(ModelAccessor, List)}.
+	 * @throws IllegalStateException if several tools have the same name
 	 * @see ExecutionContext#nested(ExecutionContext, ExecutionPipeline, String,
 	 * ExecutionContextPropagation)
 	 */
 	public static ModelExecutionContext nested(ExecutionContext parentContext, ExecutionPipeline pipeline, String name,
 			ExecutionContextPropagation propagation, ModelAccessor modelAccessor, List<ToolCallback> toolCallbacks) {
-		return nested(parentContext, pipeline, name, propagation, modelAccessor, new ToolsContext(toolCallbacks));
+		return nested(parentContext, pipeline, name, propagation, modelAccessor,
+				new ToolsContext(modelAccessor, toolCallbacks));
 	}
 
 	/**
 	 * Variant of
 	 * {@link #nested(ExecutionContext, ExecutionPipeline, String, ExecutionContextPropagation, ModelAccessor, List)}
-	 * with a {@link ToolsContext}.
+	 * with a {@link ToolsContext}, defining all the tools available to the model: the
+	 * tools of the model default options are only available if included, see
+	 * {@link ToolsContext#ToolsContext(ModelAccessor, List)}.
 	 */
 	public static ModelExecutionContext nested(ExecutionContext parentContext, ExecutionPipeline pipeline, String name,
 			ExecutionContextPropagation propagation, ModelAccessor modelAccessor, ToolsContext toolsContext) {
@@ -189,7 +200,7 @@ public final class ModelExecutionContext extends ExecutionContext {
 	 * @see org.springframework.ai.agent.model.ModelEvent
 	 */
 	public AssistantMessage call() {
-		return doCall(null, true, null);
+		return doCall(null, null);
 	}
 
 	/**
@@ -199,7 +210,7 @@ public final class ModelExecutionContext extends ExecutionContext {
 	 * response.
 	 */
 	public AssistantMessage call(Message message) {
-		return doCall(message, true, null);
+		return doCall(message, null);
 	}
 
 	/**
@@ -219,7 +230,7 @@ public final class ModelExecutionContext extends ExecutionContext {
 	 */
 	public <T> StructuredResponse<T> callStructured(Message message, ParameterizedTypeReference<T> outputType) {
 		BeanOutputConverter<T> converter = new BeanOutputConverter<>(outputType);
-		var responseMessage = doCall(message, true, converter.getFormat());
+		var responseMessage = doCall(message, converter.getFormat());
 		String text = responseMessage.getText();
 		if (responseMessage.hasToolCalls()) {
 			return new StructuredResponse<>(responseMessage);
@@ -236,23 +247,17 @@ public final class ModelExecutionContext extends ExecutionContext {
 	 * the conversation as a single update. With model streaming, the model call streams
 	 * the response and publishes its frames, while the advisors of the call see the
 	 * aggregated response.
-	 * @param withTools whether the tools of the agent are sent
 	 * @param format format instructions appended to the instructions sent, if any
 	 */
 	// TODO: refactor, as this method mixes too many concerns: prompt building, model call
 	// interception, streaming aggregation, event publication and conversation update
-	private AssistantMessage doCall(@Nullable Message message, boolean withTools, @Nullable String format) {
+	private AssistantMessage doCall(@Nullable Message message, @Nullable String format) {
 		String path = getPath();
 		List<Message> messages = new ArrayList<>(getConversation().getMessages());
 		if (message != null) {
 			messages.add(message);
 		}
-		ChatOptions chatOptions = this.modelAccessor.getDefaultOptions();
-		if (withTools) {
-			var tcBuilder = ToolCallingChatOptions.builder().toolCallbacks(this.toolsContext.getToolCallbacks());
-			chatOptions = chatOptions.mutate().combineWith(tcBuilder).build();
-		}
-		Prompt prompt = toPrompt(messages, chatOptions, format);
+		Prompt prompt = toPrompt(messages, createChatOptions(), format);
 		getPipeline().publish(new ModelCallStartedEvent(path, prompt));
 		ChatResponse response;
 		AtomicBoolean modelResponded = new AtomicBoolean();
@@ -285,6 +290,23 @@ public final class ModelExecutionContext extends ExecutionContext {
 		AssistantMessage reply = response.getResult().getOutput();
 		getConversation().appendMessages(this, (message != null) ? List.of(message, reply) : List.of(reply));
 		return reply;
+	}
+
+	private ChatOptions createChatOptions() {
+		ChatOptions defaultOptions = this.modelAccessor.getDefaultOptions();
+		List<ToolCallback> toolCallbacks = this.toolsContext.getToolCallbacks();
+		if (defaultOptions instanceof ToolCallingChatOptions options) {
+			// Replace the default tools, including with an empty list, so the model is
+			// only offered tools resolvable by the tools context.
+			return options.mutate().toolCallbacks(toolCallbacks).build();
+		}
+		if (toolCallbacks.isEmpty()) {
+			return defaultOptions;
+		}
+		return ToolCallingChatOptions.builder()
+			.combineWith(defaultOptions.mutate())
+			.toolCallbacks(toolCallbacks)
+			.build();
 	}
 
 	/**

@@ -35,13 +35,16 @@ import org.springframework.ai.agent.tools.ToolListener;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.core.ParameterizedTypeReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 /**
  * @author Eric Bottard
@@ -117,6 +120,52 @@ class ToolCallLoopTests {
 		assertThat(events).containsExactly("llm", "tool:getTemperature", "tool-failed:getTemperature", "llm");
 		var toolResponseMessage = (ToolResponseMessage) chatModel.lastPrompt().getInstructions().get(2);
 		assertThat(toolResponseMessage.getResponses().get(0).responseData()).contains("Unknown city: Atlantis");
+	}
+
+	@Test
+	void toolCallLoopExecutesToolsOfTheModelDefaultOptions() {
+		var searchTool = FunctionToolCallback.<City, String>builder("search", city -> "Sunny in " + city.city())
+			.description("Search the weather of a city")
+			.inputType(City.class)
+			.build();
+		ScriptedChatModel chatModel = new ScriptedChatModel() {
+			@Override
+			public ChatOptions getOptions() {
+				return ToolCallingChatOptions.builder().toolCallbacks(searchTool).temperature(0.5).build();
+			}
+		}.replyWithToolCall("search", "{\"city\":\"Paris\"}").reply("No umbrella needed");
+		WeatherTools weatherTools = new WeatherTools();
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
+			.tools(weatherTools)
+			.build();
+
+		assertThat(agent.result("Should I take an umbrella in Paris?").output()).isEqualTo("No umbrella needed");
+		var options = (ToolCallingChatOptions) chatModel.lastPrompt().getOptions();
+		// Each tool is sent once, with the other default options
+		assertThat(options.getToolCallbacks()).extracting(tool -> tool.getToolDefinition().name())
+			.containsExactly("search", "getWeather");
+		assertThat(options.getTemperature()).isEqualTo(0.5);
+		var toolResponseMessage = (ToolResponseMessage) chatModel.lastPrompt().getInstructions().get(2);
+		assertThat(toolResponseMessage.getResponses().get(0).responseData()).isEqualTo("\"Sunny in Paris\"");
+	}
+
+	@Test
+	void toolsOfTheAgentAndOfTheModelDefaultOptionsWithTheSameNameAreRejected() {
+		var searchTool = FunctionToolCallback.<City, String>builder("search", city -> "Sunny in " + city.city())
+			.description("Search the weather of a city")
+			.inputType(City.class)
+			.build();
+		ScriptedChatModel chatModel = new ScriptedChatModel() {
+			@Override
+			public ChatOptions getOptions() {
+				return ToolCallingChatOptions.builder().toolCallbacks(searchTool).build();
+			}
+		};
+		var builder = ModelGraphAgent.<String, String>builder(ToolCallLoop.create(), chatModel)
+			.toolCallbacks(searchTool);
+
+		assertThatIllegalStateException().isThrownBy(builder::build)
+			.withMessageContaining("Multiple tools with the same name (search)");
 	}
 
 	@Test
