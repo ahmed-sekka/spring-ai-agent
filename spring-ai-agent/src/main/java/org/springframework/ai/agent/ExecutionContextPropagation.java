@@ -29,6 +29,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.part.MessagePart;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
 import org.springframework.util.Assert;
 
 /**
@@ -38,6 +40,10 @@ import org.springframework.util.Assert;
  * Choose {@link #DELEGATED}, {@link #FORKED}, or {@link #ISOLATED}, or use
  * {@link #builder()} for custom messages and attributes. The run identification and
  * pipeline are inherited regardless of the policy.
+ *
+ * <p>
+ * Messages are handed over to and from subagents without their {@link ReasoningPart}s,
+ * which some providers bind to the agent they were produced for.
  *
  * <p>
  * Propagation leaves the parent unchanged until {@link #complete(ExecutionContext)
@@ -118,6 +124,15 @@ public final class ExecutionContextPropagation {
 	}
 
 	/**
+	 * The messages the conversation of a subagent nested in {@code parent} starts with:
+	 * the {@link #initialMessages(ExecutionContext) initial messages} without their
+	 * reasoning parts.
+	 */
+	List<Message> subagentInitialMessages(ExecutionContext parent) {
+		return initialMessages(parent).stream().map(ExecutionContextPropagation::withoutReasoning).toList();
+	}
+
+	/**
 	 * Complete a successful run on the {@code nested} context created with this context
 	 * propagation: with {@link #DELEGATED}, its exchange is appended to the conversation
 	 * of the parent context. No-op for other context propagations and for a root context.
@@ -152,6 +167,22 @@ public final class ExecutionContextPropagation {
 		return resolved;
 	}
 
+	/**
+	 * Return the given message without its reasoning parts, or the message itself if it
+	 * has none. Rebuilt as a plain {@link AssistantMessage}, since parts can not be
+	 * removed from a copy.
+	 */
+	private static Message withoutReasoning(Message message) {
+		if (message instanceof AssistantMessage assistantMessage && !assistantMessage.getReasoning().isEmpty()) {
+			List<MessagePart> parts = assistantMessage.getParts()
+				.stream()
+				.filter(part -> !(part instanceof ReasoningPart))
+				.toList();
+			return AssistantMessage.builder().parts(parts).properties(assistantMessage.getMetadata()).build();
+		}
+		return message;
+	}
+
 	private static void appendExchange(ExecutionContext nested, ExecutionContext parent) {
 		List<Message> messages = nested.getConversation().getMessages();
 		// The parent conversation is not updated while the subagent runs
@@ -168,7 +199,7 @@ public final class ExecutionContextPropagation {
 						exchange.add(message);
 					}
 				}
-				exchange.add(answer);
+				exchange.add(withoutReasoning(answer));
 				parent.getConversation().appendMessages(parent, exchange);
 				return;
 			}

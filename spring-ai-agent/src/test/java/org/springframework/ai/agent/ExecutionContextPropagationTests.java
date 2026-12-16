@@ -18,6 +18,7 @@ package org.springframework.ai.agent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
@@ -43,6 +44,9 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.messages.part.OpaquePayload;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
+import org.springframework.ai.chat.messages.part.TextPart;
 import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
@@ -271,6 +275,81 @@ class ExecutionContextPropagationTests {
 		// Neither the system messages nor the tool exchanges of the nested run reach the
 		// parent
 		assertThat(texts(root.getConversation().getMessages())).containsExactly("context", "question", "answer");
+	}
+
+	@Test
+	void delegatedSubagentsDoNotSeeTheReasoningOfEachOther() {
+		ReasoningPart thinking = new ReasoningPart("thinking", null, new OpaquePayload("anthropic", "signature", "abc"),
+				Map.of());
+		ScriptedChatModel intakeModel = new ScriptedChatModel()
+			.reply(AssistantMessage.builder().parts(List.of(thinking, TextPart.of("claim"))).build());
+		ScriptedChatModel coverageModel = new ScriptedChatModel().reply("covered");
+		Agent<String, String> intake = ModelGraphAgent.builder(ToolCallLoop.create(), intakeModel)
+			.instructions("You are the intake specialist")
+			.build();
+		Agent<String, String> coverage = ModelGraphAgent.builder(ToolCallLoop.create(), coverageModel)
+			.instructions("You are the coverage analyst")
+			.build();
+		Graph<String, String> graph = Graph.builder().inputType(String.class).outputType(String.class).build(g -> {
+			var intakeNode = AgentNodes.subAgent("intake", intake);
+			var coverageNode = AgentNodes.subAgent("coverage", coverage);
+			g.edge(g.start, intakeNode).edge(intakeNode, coverageNode).edge(coverageNode, g.end);
+		});
+
+		AgentRunResult<String> result = GraphAgent.builder(graph).build().result("question");
+
+		assertThat(result.output()).isEqualTo("covered");
+		assertThat(texts(coverageModel.lastPrompt().getInstructions())).containsExactly("You are the coverage analyst",
+				"question", "claim", "claim");
+		assertThat(coverageModel.lastPrompt().getInstructions()).allSatisfy(this::assertNoReasoning);
+		assertThat(texts(result.messages())).containsExactly("question", "claim", "claim", "covered");
+		assertThat(result.messages()).allSatisfy(this::assertNoReasoning);
+	}
+
+	static Stream<ExecutionContextPropagation> subagentStartsWithoutTheReasoningOfItsParent() {
+		return Stream.of(ExecutionContextPropagation.DELEGATED, ExecutionContextPropagation.FORKED,
+				ExecutionContextPropagation.builder()
+					.messages(parent -> parent.getConversation().getMessages())
+					.build());
+	}
+
+	@ParameterizedTest
+	@MethodSource
+	void subagentStartsWithoutTheReasoningOfItsParent(ExecutionContextPropagation propagation) {
+		ExecutionContext root = TestContexts.root();
+		AssistantMessage answer = AssistantMessage.builder()
+			.parts(List.of(ReasoningPart.of("thinking"), TextPart.of("answer")))
+			.properties(Map.of("id", "42"))
+			.build();
+		root.getConversation().appendMessages(root, List.of(new UserMessage("question"), answer));
+
+		ExecutionContext nested = TestContexts.nested(root, "nested", propagation);
+
+		List<Message> messages = nested.getConversation().getMessages();
+		assertThat(texts(messages)).containsExactly("question", "answer");
+		assertThat(messages.get(1).getMetadata()).containsEntry("id", "42");
+		assertThat(((AssistantMessage) messages.get(1)).getReasoning()).isEmpty();
+		assertThat(root.getConversation().getMessages()).containsExactly(messages.get(0), answer);
+	}
+
+	@Test
+	void parallelBranchKeepsTheReasoningOfItsAgent() {
+		ExecutionContext root = TestContexts.root();
+		AssistantMessage answer = AssistantMessage.builder()
+			.parts(List.of(ReasoningPart.of("thinking"), TextPart.of("answer")))
+			.build();
+		root.getConversation().appendMessages(root, List.of(new UserMessage("question"), answer));
+
+		ExecutionContext branch = root.nested("branch", ExecutionContextPropagation.FORKED);
+
+		assertThat(branch.getConversation().getMessages())
+			.containsExactlyElementsOf(root.getConversation().getMessages());
+	}
+
+	private void assertNoReasoning(Message message) {
+		if (message instanceof AssistantMessage assistantMessage) {
+			assertThat(assistantMessage.getReasoning()).isEmpty();
+		}
 	}
 
 	@Test

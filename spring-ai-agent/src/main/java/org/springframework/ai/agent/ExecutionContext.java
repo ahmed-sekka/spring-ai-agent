@@ -142,7 +142,7 @@ public class ExecutionContext {
 	 */
 	protected ExecutionContext(ExecutionContext parent, ExecutionPipeline pipeline, String name,
 			ExecutionContextPropagation propagation) {
-		this(parent, pipeline.inheritingFrom(parent.pipeline), propagation.initialMessages(parent),
+		this(parent, pipeline.inheritingFrom(parent.pipeline), propagation.subagentInitialMessages(parent),
 				propagation.attributes(parent), name);
 	}
 

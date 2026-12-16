@@ -258,6 +258,7 @@ Node<String, String> pack = AgentNodes.subAgent("pack", packer, propagation);
 
 - **The parent conversation and attributes are never touched while the subagent runs**: overridden attributes are set on the nested context only, and only `DELEGATED` writes to the parent conversation, on completion.
   The propagation is applied again when a run resumes inside the subagent.
+  Messages are handed over to and from subagents without their `ReasoningPart`s, which some providers bind to the agent they were produced for.
 - **Only the main conversation** goes through the `ConversationInterceptor`s and is kept by the `SessionFeature`: private conversations are neither persisted by the session nor compacted.
   Their messages are still published as `MessageEvent`s, with `mainConversation()` false, on the path of the subagent, while the exchange appended by `DELEGATED` is published on the path of the parent, and is the only part of the subagent that can be in `AgentRun#messages()`.
 - **Events.** A subagent publishes `Agent*Event`s, not `Run*Event`s, within the `Node*Event`s or `ToolCall*Event`s of its parent, to the listeners and event stream of the outer run.
