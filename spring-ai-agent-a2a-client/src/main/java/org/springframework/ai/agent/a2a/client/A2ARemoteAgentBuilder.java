@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.a2aproject.sdk.client.ClientBuilder;
+import org.a2aproject.sdk.client.config.ClientConfig;
 import org.a2aproject.sdk.client.transport.spi.interceptors.ClientCallContext;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.Artifact;
@@ -103,6 +104,12 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 	 */
 	public A2ARemoteAgentBuilder<I, O> configureClient(Consumer<ClientBuilder> clientBuilderCustomizer) {
 		this.nativeBuilder.configureClient(clientBuilderCustomizer);
+		return self();
+	}
+
+	public A2ARemoteAgentBuilder<I, O> configureClientConfig(
+			Consumer<ClientConfig.Builder> clientConfigBuilderCustomizer) {
+		this.nativeBuilder.configureClientConfig(clientConfigBuilderCustomizer);
 		return self();
 	}
 
