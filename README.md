@@ -1,5 +1,7 @@
 # Spring AI Agent
 
+[![Maven Central](https://img.shields.io/maven-central/v/org.springframework.experimental.ai/spring-ai-agent)](https://central.sonatype.com/artifact/org.springframework.experimental.ai/spring-ai-agent)
+
 Spring AI Agent is an incubating dedicated agentic abstraction for [Spring AI](https://github.com/spring-projects/spring-ai).
 It provides agents that compose other agents, graph-based workflows, execution contexts carrying conversation messages, and cross-cutting features like durability and conversation management.
 
@@ -9,9 +11,9 @@ See [the announcement blog post](https://spring.io/blog/2026/12/03/spring-ai-age
 
 ## Getting started
 
-The easiest way to get starter is via [start.spring.io](https://start.spring.io/#!jvmVersion=25&dependencies=spring-ai-agent).
+The easiest way to get started is via [start.spring.io](https://start.spring.io/#!jvmVersion=25&dependencies=spring-ai-agent).
 
-Otherwise to get started, add the `spring-ai-agent` dependency to your Spring AI 2.1 project.
+Otherwise to get started, add the `spring-ai-agent` dependency to your Spring AI 2.1 project, replacing `${spring-ai-agent.version}` with the latest version shown by the Maven Central badge above.
 
 With Maven, in `pom.xml`:
 
@@ -20,7 +22,7 @@ With Maven, in `pom.xml`:
 	<dependency>
 		<groupId>org.springframework.experimental.ai</groupId>
 		<artifactId>spring-ai-agent</artifactId>
-		<version>0.8.0</version>
+		<version>${spring-ai-agent.version}</version>
 	</dependency>
 </dependencies>
 ```
@@ -29,7 +31,7 @@ With Gradle, in `build.gradle` or `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-	implementation("org.springframework.experimental.ai:spring-ai-agent:0.8.0")
+	implementation("org.springframework.experimental.ai:spring-ai-agent:${spring-ai-agent.version}")
 }
 ```
 
