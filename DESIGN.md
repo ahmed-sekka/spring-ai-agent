@@ -358,6 +358,28 @@ AgentExecutor executor = AgentExecutorAdapter.builder(a2aPlanner).build();  // g
 - **Features.** The wrapped agent runs as a subagent, so the run-level features, like `CheckpointFeature` and `SessionFeature`, are enabled on the `ConvertingAgent`.
 - **Task.** Every call is handled as a task, completed with the artifacts of the output, or failed when the run fails, and cancelling the task cancels the run.
 
+### Serving an agent with Spring Boot
+
+`spring-ai-agent-a2a-server-autoconfigure` serves each `AdvertisedAgent` bean, an agent card with its request handler, over the A2A transports on the classpath: `spring-ai-agent-a2a-server-jsonrpc`, `spring-ai-agent-a2a-server-httpjson` and `spring-ai-agent-a2a-server-grpc`.
+
+```java
+@Bean
+AdvertisedAgent planner(Agent<Trip, Itinerary> planner, ExecutorService executorService) {
+    AgentCard card = AgentCard.builder()
+        .name("planner")
+        .supportedInterfaces(List.of(new AgentInterface("JSONRPC", "http://localhost:8080/planner")))
+        // description, version, capabilities, skills, ...
+        .build();
+    return AdvertisedAgent.of(card, planner, executorService);  // converted with the ConvertingAgent defaults
+}
+```
+
+- **Conversions.** `AdvertisedAgent.of(..)` adapts the agent with a default `ConvertingAgent`, unless it already exposes A2A types, like a `ConvertingAgent` built with its own converters or features.
+- **Interfaces.** Each 1.0 interface of the card is served by the transport of its protocol binding: JSON-RPC and HTTP+JSON as Spring Web MVC functional endpoints on the path of the interface URL, and gRPC as an `A2AGrpcService` bean, a `BindableService` to serve with a gRPC server.
+  The request handler is shared by the transports, so a task is visible over all of them.
+- **Agent card.** The card is served at `/.well-known/agent-card.json` for a single agent, and at `/{agentName}/.well-known/agent-card.json` for several.
+- **Tasks.** Tasks are kept in memory, and push notifications are not supported.
+
 `spring-ai-agent-a2a-test-support` provides an in-process transport, `InProcessClientTransport`, to test a client against an A2A server without network.
 
 ## Features

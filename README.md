@@ -50,6 +50,10 @@ All the dependencies use the `org.springframework.experimental.ai` group id.
 | `spring-ai-agent-session` | `SessionFeature`, to keep conversations in a spring-ai-session `SessionService` |
 | `spring-ai-agent-a2a-client` | `A2ARemoteAgent` and `A2ANativeRemoteAgent`, to call a remote A2A (Agent2Agent) agent as a Spring AI agent, under `org.springframework.ai.agent.a2a.client` |
 | `spring-ai-agent-a2a-server` | `AgentExecutorAdapter` and `ConvertingAgent`, to expose a Spring AI agent as a remote-callable A2A agent, under `org.springframework.ai.agent.a2a.server` |
+| `spring-ai-agent-a2a-server-jsonrpc` | A2A JSON-RPC transport, as Spring Web MVC functional endpoints, under `org.springframework.ai.agent.a2a.server.jsonrpc` |
+| `spring-ai-agent-a2a-server-httpjson` | A2A HTTP+JSON (REST) transport, as Spring Web MVC functional endpoints, under `org.springframework.ai.agent.a2a.server.httpjson` |
+| `spring-ai-agent-a2a-server-grpc` | A2A gRPC transport, as a gRPC service, under `org.springframework.ai.agent.a2a.server.grpc` |
+| `spring-ai-agent-a2a-server-autoconfigure` | Spring Boot auto-configuration serving each `AdvertisedAgent` bean and its agent card over the A2A transports on the classpath, under `org.springframework.ai.agent.a2a.server.autoconfigure` |
 
 ## Building
 
