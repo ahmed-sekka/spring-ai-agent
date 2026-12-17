@@ -46,7 +46,8 @@ public class AgentExecutorAdapterBuilder {
 
 	/**
 	 * Set how the events of a run are translated to A2A updates, using the emitter of the
-	 * task. This is additive to the minimal lifecycle handling coming by default (end, interruption, etc.)
+	 * task. This is additive to the minimal lifecycle handling coming by default (end,
+	 * interruption, etc.)
 	 */
 	public AgentExecutorAdapterBuilder eventsTranslator(BiConsumer<AgentEvent, AgentEmitter> eventsTranslator) {
 		Assert.notNull(eventsTranslator, "eventsTranslator must not be null");
