@@ -603,7 +603,6 @@ class A2ANativeRemoteAgentTests {
 			var events = run.events();
 			while (events.receiveNext()) {
 				var e = events.next();
-				System.out.println(e);
 				// Wait for the emitter.submit() server=>client message to reach back to
 				// the agent
 				if (e instanceof A2ATaskEvent taskEvent) {
