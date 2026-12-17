@@ -84,6 +84,7 @@ import org.springframework.util.Assert;
 import org.springframework.util.ReflectionUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
  * @author Eric Bottard
@@ -131,7 +132,7 @@ class AgentExecutorAdapterTests {
 					List.of(new AgentInterface(InProcessClientTransportProvider.PROTOCOL, "inprocess://test")))
 			.build();
 
-		this.agentExecutor = new AgentExecutorAdapter(agent);
+		this.agentExecutor = AgentExecutorAdapter.builder(agent).build();
 
 		InMemoryTaskStore taskStore = new InMemoryTaskStore();
 		MainEventBus eventBus = new MainEventBus();
@@ -188,6 +189,25 @@ class AgentExecutorAdapterTests {
 	}
 
 	@Test
+	void builderRequiresADelegate() {
+		assertThatIllegalArgumentException().isThrownBy(() -> AgentExecutorAdapter.builder(null))
+			.withMessageContaining("delegate");
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Agent<List<Part<?>>, List<Artifact>> anyAgent() {
+		return (Agent<List<Part<?>>, List<Artifact>>) java.lang.reflect.Proxy.newProxyInstance(
+				Agent.class.getClassLoader(), new Class<?>[] { Agent.class }, (proxy, method, args) -> null);
+	}
+
+	@Test
+	void builderRequiresAnEventsTranslator() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> AgentExecutorAdapter.builder(anyAgent()).eventsTranslator(null))
+			.withMessageContaining("eventsTranslator");
+	}
+
+	@Test
 	void interruptingTheExecutorThread() throws Exception {
 		CountDownLatch started = new CountDownLatch(1);
 		CountDownLatch interrupted = new CountDownLatch(1);
@@ -202,7 +222,7 @@ class AgentExecutorAdapterTests {
 			}
 			return List.of();
 		}).build();
-		AgentExecutorAdapter adapter = new AgentExecutorAdapter(blockingAgent);
+		AgentExecutorAdapter adapter = AgentExecutorAdapter.builder(blockingAgent).build();
 		Message message = Message.builder().role(Role.ROLE_USER).parts(new TextPart("hello")).build();
 		RequestContext context = new RequestContext.Builder()
 			.setParams(MessageSendParams.builder().message(message).build())

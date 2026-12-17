@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import io.spring.streamsource.Source;
@@ -67,14 +68,21 @@ public class AgentExecutorAdapter implements AgentExecutor {
 
 	private final Agent<List<Part<?>>, List<Artifact>> delegate;
 
+	private final BiConsumer<AgentEvent, AgentEmitter> eventsTranslator;
+
 	// Runs being driven by an execute() call, so that cancel() can stop them.
 	private final ConcurrentMap<String, ActiveRun> activeRuns = new ConcurrentHashMap<>();
 
+	AgentExecutorAdapter(AgentExecutorAdapterBuilder builder) {
+		this.delegate = builder.delegate;
+		this.eventsTranslator = builder.eventsTranslator;
+	}
+
 	/**
-	 * Create an executor running the given agent.
+	 * Return a builder of executors running the given agent.
 	 */
-	public AgentExecutorAdapter(Agent<List<Part<?>>, List<Artifact>> delegate) {
-		this.delegate = delegate;
+	public static AgentExecutorAdapterBuilder builder(Agent<List<Part<?>>, List<Artifact>> delegate) {
+		return new AgentExecutorAdapterBuilder(delegate);
 	}
 
 	@Override
@@ -130,6 +138,7 @@ public class AgentExecutorAdapter implements AgentExecutor {
 					// it are no longer relevant
 					return;
 				}
+				// Default minimal translation of events:
 				if (e instanceof RunCompletedEvent ev) {
 					((List<Artifact>) ev.output())
 						.forEach(a -> emitter.addArtifact(a.parts(), a.artifactId(), a.name(), a.metadata()));
@@ -139,8 +148,8 @@ public class AgentExecutorAdapter implements AgentExecutor {
 					emitter.requiresInput(
 							Message.builder().role(Role.ROLE_AGENT).parts((List<Part<?>>) rie.payload()).build());
 				}
-				// Nothing else is emitted: execute() already started the work, and the
-				// SDK would return an update racing with cancel() as its result
+				// additional custom translator can typically use emitter.updateStatus()
+				this.eventsTranslator.accept(e, emitter);
 			}
 		}
 		catch (InterruptedException ex) {

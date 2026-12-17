@@ -348,7 +348,7 @@ Agent<List<Part<?>>, List<Artifact>> a2aPlanner = ConvertingAgent.builder(planne
     .enable(new CheckpointFeature())       // tasks asking for input are resumed
     .enable(new SessionFeature(sessionService))  // conversation kept per A2A contextId
     .build();
-AgentExecutor executor = new AgentExecutorAdapter(a2aPlanner);  // given to the A2A SDK request handler
+AgentExecutor executor = AgentExecutorAdapter.builder(a2aPlanner).build();  // given to the A2A SDK request handler
 ```
 
 - **Conversions.** By default, a single `TextPart` is converted to a `String` input and a single `DataPart` to the input type, while a `String` output becomes an artifact with a `TextPart`, a `List` one artifact per element, and any other value an artifact with a `DataPart`.
