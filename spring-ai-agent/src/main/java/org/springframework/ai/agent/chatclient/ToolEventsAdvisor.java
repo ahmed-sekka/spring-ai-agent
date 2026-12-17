@@ -21,6 +21,7 @@ import java.util.List;
 import reactor.core.publisher.Flux;
 
 import org.springframework.ai.agent.ExecutionContext;
+import org.springframework.ai.agent.tools.ToolsContext;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -82,7 +83,7 @@ public class ToolEventsAdvisor implements CallAdvisor, StreamAdvisor {
 			return request;
 		}
 		List<ToolCallback> intercepted = callbacks.stream()
-			.<ToolCallback>map(callback -> new InterceptedToolCallback(callback, this.context))
+			.<ToolCallback>map(callback -> ToolsContext.intercept(callback, this.context))
 			.toList();
 		ToolCallingChatOptions advised = options.mutate().toolCallbacks(intercepted).build();
 		return request.mutate().prompt(prompt.mutate().chatOptions(advised).build()).build();

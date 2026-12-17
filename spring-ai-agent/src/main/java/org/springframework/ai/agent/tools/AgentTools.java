@@ -25,6 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.AgentRunResult;
+import org.springframework.ai.agent.AttributeAccessor;
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.ExecutionContextPropagation;
 import org.springframework.ai.chat.model.ToolContext;
@@ -64,11 +65,11 @@ public final class AgentTools {
 	 * property of the arguments. Invalid arguments throw a
 	 * {@link ToolExecutionException}, reported to the model as the result of the tool.
 	 * <p>
-	 * If the tool context contains an {@link ExecutionContext}, invoke the agent with
+	 * If called by an agent, invoke the agent with
 	 * {@link ExecutionContextPropagation#ISOLATED isolated} propagation under the tool
 	 * name. Otherwise, start a separate top-level run.
 	 * @throws IllegalArgumentException if the agent has no name or description
-	 * @see ExecutionContext#from(java.util.Map)
+	 * @see AttributeAwareToolCallback
 	 * @see Agent#nestedResult(Object, ExecutionContext, String,
 	 * ExecutionContextPropagation)
 	 */
@@ -76,7 +77,7 @@ public final class AgentTools {
 		return new AgentToolCallback<>(agent);
 	}
 
-	private static final class AgentToolCallback<I, O> implements ToolCallback {
+	private static final class AgentToolCallback<I, O> implements AttributeAwareToolCallback {
 
 		private static final JsonMapper jsonMapper = new JsonMapper();
 
@@ -132,16 +133,12 @@ public final class AgentTools {
 		}
 
 		@Override
-		public String call(String toolInput) {
-			return call(toolInput, null);
-		}
-
-		@Override
-		public String call(String toolInput, @Nullable ToolContext toolContext) {
+		public String call(String toolInput, @Nullable ToolContext toolContext, AttributeAccessor attributes) {
 			I input = readInput(toolInput);
-			ExecutionContext context = (toolContext != null ? ExecutionContext.from(toolContext.getContext()) : null);
-			AgentRunResult<O> result = (context != null ? this.agent.nestedResult(input, context,
-					this.toolDefinition.name(), ExecutionContextPropagation.ISOLATED) : this.agent.result(input));
+			AgentRunResult<O> result = (attributes instanceof ContextAttributes contextAttributes
+					? this.agent.nestedResult(input, contextAttributes.context(), this.toolDefinition.name(),
+							ExecutionContextPropagation.ISOLATED)
+					: this.agent.result(input));
 			return jsonMapper.writeValueAsString(result.output());
 		}
 

@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 
-package org.springframework.ai.agent.chatclient;
+package org.springframework.ai.agent.tools;
 
 import org.jspecify.annotations.Nullable;
 
 import org.springframework.ai.agent.ExecutionContext;
-import org.springframework.ai.agent.tools.ToolCallInterceptor;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallCompletedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallFailedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
@@ -37,6 +36,7 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  * @author Sebastien Deleuze
  * @author Eric Bottard
  * @author Christian Tzolov
+ * @see ToolsContext#intercept(ToolCallback, ExecutionContext)
  */
 final class InterceptedToolCallback implements ToolCallback {
 
@@ -73,7 +73,9 @@ final class InterceptedToolCallback implements ToolCallback {
 		try {
 			result = this.context.getPipeline()
 				.intercept(ToolCallInterceptor.class,
-						(toolName, arguments, ctx) -> this.delegate.call(arguments, toolContext))
+						(toolName, arguments, ctx) -> this.delegate instanceof AttributeAwareToolCallback callback
+								? callback.call(arguments, toolContext, new ContextAttributes(ctx))
+								: this.delegate.call(arguments, toolContext))
 				.proceed(name, toolInput, this.context);
 		}
 		catch (RuntimeException ex) {

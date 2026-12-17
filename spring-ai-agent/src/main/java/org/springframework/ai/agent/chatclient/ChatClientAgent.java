@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.function.Function;
@@ -59,8 +58,10 @@ import org.springframework.util.Assert;
  * not configure a memory advisor: the conversation already carries the history.
  *
  * <p>
- * Model and tool calls participate in the execution pipeline. Advisors and tools can
- * obtain the context through {@link ExecutionContext#from(Map)}.
+ * Model and tool calls participate in the execution pipeline. Advisors can obtain the
+ * context through {@link ExecutionContext#from(java.util.Map)}, and
+ * {@link org.springframework.ai.agent.tools.AttributeAwareToolCallback tools} its
+ * attributes.
  *
  * <p>
  * Completed tool rounds notify {@link TurnHook turn hooks} and publish
@@ -180,7 +181,7 @@ public class ChatClientAgent<I, O> extends AbstractAgent<I, O> {
 			if (modelStreaming && this.converter != null) {
 				advisors.advisors(new StructuredOutputStreamAdvisor(this.converter));
 			}
-		}).toolContext(Map.of(ExecutionContext.KEY, context));
+		});
 
 		O output;
 		ChatResponse response;

@@ -18,7 +18,6 @@ package org.springframework.ai.agent.tools;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
@@ -32,7 +31,6 @@ import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.RunEvent;
 import org.springframework.ai.agent.TestContexts;
 import org.springframework.ai.agent.graph.GraphAgent;
-import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.graph.Graph;
 import org.springframework.ai.graph.Node;
 import org.springframework.ai.tool.ToolCallback;
@@ -68,7 +66,7 @@ class AgentToolsTests {
 		ToolCallback translatorTool = translatorTool();
 		ExecutionContext context = TestContexts.root();
 
-		assertThat(translatorTool.call(INPUT, new ToolContext(Map.of(ExecutionContext.KEY, context))))
+		assertThat(((AttributeAwareToolCallback) translatorTool).call(INPUT, null, new ContextAttributes(context)))
 			.isEqualTo("\"[French] HELLO\"");
 		assertThat(this.events).containsExactly("AgentStartedEvent@translator/", "AgentCompletedEvent@translator/");
 	}

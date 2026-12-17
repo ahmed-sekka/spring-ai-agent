@@ -96,10 +96,25 @@ public class ToolsContext {
 	}
 
 	/**
+	 * Return a tool callback running the calls of the given one through the
+	 * {@link ToolCallInterceptor}s of the run of {@code context}, and publishing its
+	 * {@link ToolEvent events}, for tools executed outside of a {@link ToolsContext}, for
+	 * example by a {@code ChatClient}.
+	 * <p>
+	 * The given callback is called with the arguments the interceptors proceed with, a
+	 * tool name changed by an interceptor being ignored.
+	 * @param callback the tool callback to intercept
+	 * @param context the context of the agent calling the tool
+	 */
+	public static ToolCallback intercept(ToolCallback callback, ExecutionContext context) {
+		return new InterceptedToolCallback(callback, context);
+	}
+
+	/**
 	 * Execute the given tool call through the {@link ToolCallInterceptor}s of the run,
 	 * publishing its {@link ToolEvent events}. The tool is resolved with the name the
-	 * interceptors proceed with, and gets {@code context} from its {@link ToolContext},
-	 * see {@link ExecutionContext#from(Map)}.
+	 * interceptors proceed with, and gets the attributes of {@code context} if it is an
+	 * {@link AttributeAwareToolCallback}.
 	 * <p>
 	 * A {@link ToolExecutionException}, thrown by a tool like a {@code @Tool} method
 	 * failing, is published as a {@link ToolCallFailedEvent}, then turned into the result
@@ -132,7 +147,10 @@ public class ToolsContext {
 		if (tcb == null) {
 			throw new IllegalStateException("Tool Callback could not be resolved: " + name);
 		}
-		return tcb.call(arguments, new ToolContext(Map.of(ExecutionContext.KEY, context)));
+		ToolContext toolContext = new ToolContext(Map.of());
+		return (tcb instanceof AttributeAwareToolCallback callback
+				? callback.call(arguments, toolContext, new ContextAttributes(context))
+				: tcb.call(arguments, toolContext));
 	}
 
 	/**

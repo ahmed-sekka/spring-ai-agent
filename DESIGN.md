@@ -83,7 +83,8 @@ Besides `runId()` and `output()`:
 
 An `ExecutionContext` is created when an attempt to run an agent starts, and ends with that attempt.
 It holds what a run shares: the run identification, the `ExecutionPipeline` publishing the [events](#features), whether the model streams its responses, the `Conversation`, its own `SerializableStorage`, typed [attributes](#attributes), its parent and root contexts, and its `getPath()` from the root, like `research/`.
-Advisors and tools find it under `ExecutionContext.KEY`, with `ExecutionContext.from(Map)`.
+Advisors find it under `ExecutionContext.KEY`, with `ExecutionContext.from(Map)`.
+It is not part of the `ToolContext` of tools, which can be serialized, for example by MCP tools: tools implementing `AttributeAwareToolCallback` get the attributes instead, and a `ToolCallInterceptor` the whole context.
 
 Contexts form a tree: the **root context** of the top-level agent, and the **nested contexts**, each with a parent, created for:
 
