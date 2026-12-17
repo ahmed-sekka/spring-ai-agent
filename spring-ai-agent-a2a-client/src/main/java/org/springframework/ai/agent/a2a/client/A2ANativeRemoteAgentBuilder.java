@@ -55,6 +55,8 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 
 	protected Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory = context -> null;
 
+	protected boolean messageReplyAsArtifact;
+
 	/**
 	 * Create a builder for the remote agent of the given agent card.
 	 */
@@ -102,6 +104,17 @@ public class A2ANativeRemoteAgentBuilder extends AbstractAgentBuilder<A2ANativeR
 			Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory) {
 		Assert.notNull(callContextFactory, "callContextFactory must not be null");
 		this.callContextFactory = callContextFactory;
+		return self();
+	}
+
+	/**
+	 * Set whether a remote agent answering with a message, or completing a task with only
+	 * a status message and no artifacts, yields a single artifact holding the parts and
+	 * metadata of that message, with the message id as its artifact id, instead of no
+	 * artifacts. Off by default.
+	 */
+	public A2ANativeRemoteAgentBuilder messageReplyAsArtifact(boolean messageReplyAsArtifact) {
+		this.messageReplyAsArtifact = messageReplyAsArtifact;
 		return self();
 	}
 

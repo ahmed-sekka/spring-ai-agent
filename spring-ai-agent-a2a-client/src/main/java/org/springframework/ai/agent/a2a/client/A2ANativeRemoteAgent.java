@@ -91,7 +91,9 @@ import org.springframework.util.MimeTypeUtils;
  * {@link InteractionRequiredException}, whose payload is the text of the status message.
  * The task id is kept in the storage of the context, so that
  * {@link #resume(ExecutionContext)} resumes that task with the answer. A remote agent
- * that answers with a message instead of a task yields no artifacts.
+ * that answers with a message, or completes a task with only a status message, yields no
+ * artifacts, unless {@link A2ANativeRemoteAgentBuilder#messageReplyAsArtifact(boolean)}
+ * is set.
  * <p>
  * The input, the status messages of the task and any answering message are added to the
  * conversation of the run as they occur, and kept if the run fails. Each event the A2A
@@ -118,12 +120,15 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 
 	private final Function<ExecutionContext, @Nullable ClientCallContext> callContextFactory;
 
+	private final boolean messageReplyAsArtifact;
+
 	A2ANativeRemoteAgent(A2ANativeRemoteAgentBuilder builder, Client streamingClient, Client nonStreamingClient) {
 		super(builder, PARTS, ARTIFACTS);
 		this.streamingClient = streamingClient;
 		this.nonStreamingClient = nonStreamingClient;
 		this.timeout = builder.timeout;
 		this.callContextFactory = builder.callContextFactory;
+		this.messageReplyAsArtifact = builder.messageReplyAsArtifact;
 	}
 
 	/**
@@ -346,7 +351,12 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 				this.context.getPipeline().publish(new A2AMessageEvent(path, messageEvent));
 				this.context.getConversation()
 					.appendMessages(this.context, List.of(toSpringAIMessage(messageEvent.getMessage())));
-				this.response.complete(List.of());
+				if (A2ANativeRemoteAgent.this.messageReplyAsArtifact) {
+					this.response.complete(List.of(asArtifact(messageEvent.getMessage())));
+				}
+				else {
+					this.response.complete(List.of());
+				}
 			}
 			else if (event instanceof TaskEvent taskEvent) {
 				this.context.getPipeline().publish(new A2ATaskEvent(path, taskEvent));
@@ -381,6 +391,14 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 			}
 		}
 
+		private static Artifact asArtifact(Message message) {
+			return Artifact.builder()
+				.artifactId(message.messageId())
+				.parts(message.parts())
+				.metadata(message.metadata())
+				.build();
+		}
+
 		private Task bind(Task task) {
 			Assert.state(this.taskId == null || task.id().equals(this.taskId), "Unexpected task id " + task.id());
 			this.taskId = task.id();
@@ -397,7 +415,13 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 			switch (task.status().state()) {
 				case TASK_STATE_COMPLETED -> {
 					resetArtifactsIfPresent(task);
-					this.response.complete(new ArrayList<>(this.artifacts.values()));
+					Message reply = task.status().message();
+					if (A2ANativeRemoteAgent.this.messageReplyAsArtifact && this.artifacts.isEmpty() && reply != null) {
+						this.response.complete(List.of(asArtifact(reply)));
+					}
+					else {
+						this.response.complete(new ArrayList<>(this.artifacts.values()));
+					}
 				}
 				case TASK_STATE_SUBMITTED, TASK_STATE_WORKING -> {
 					// In progress: the next updates are awaited

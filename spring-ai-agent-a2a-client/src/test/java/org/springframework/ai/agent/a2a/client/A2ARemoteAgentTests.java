@@ -33,6 +33,7 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.Message.Role;
+import org.a2aproject.sdk.spec.Part;
 import org.a2aproject.sdk.spec.TextPart;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,9 +83,7 @@ public class A2ARemoteAgentTests {
 					List.of(new AgentInterface(InProcessClientTransportProvider.PROTOCOL, "inprocess://test")));
 	}
 
-	private <I, O> Agent<I, List<O>> agentFor(AgentExecutor agentExecutor, boolean serverSupportsStreaming,
-			ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputElementType) throws Exception {
-		AgentCard card = cardBuilder(serverSupportsStreaming).build();
+	private static DefaultRequestHandler handlerFor(AgentExecutor agentExecutor) {
 		InMemoryTaskStore taskStore = new InMemoryTaskStore();
 		MainEventBus eventBus = new MainEventBus();
 		InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
@@ -110,6 +109,13 @@ public class A2ARemoteAgentTests {
 		Field f = ReflectionUtils.findField(DefaultRequestHandler.class, "consumptionCompletionTimeoutSeconds");
 		ReflectionUtils.makeAccessible(f);
 		ReflectionUtils.setField(f, handler, 10);
+		return handler;
+	}
+
+	private <I, O> Agent<I, List<O>> agentFor(AgentExecutor agentExecutor, boolean serverSupportsStreaming,
+			ParameterizedTypeReference<I> inputType, ParameterizedTypeReference<O> outputElementType) throws Exception {
+		AgentCard card = cardBuilder(serverSupportsStreaming).build();
+		DefaultRequestHandler handler = handlerFor(agentExecutor);
 
 		return A2ARemoteAgent.builder(card)
 			.inputType(inputType)
@@ -186,6 +192,39 @@ public class A2ARemoteAgentTests {
 
 		}
 
+	}
+
+	@Test
+	void messageReplyAsArtifactIsTheOutput() throws Exception {
+		AgentExecutor executor = (context, emitter) -> emitter.sendMessage("Hello back");
+		DefaultRequestHandler handler = handlerFor(executor);
+
+		Agent<String, String> agent = A2ARemoteAgent.builder(cardBuilder(false).build())
+			.inputType(String.class)
+			.outputType(String.class)
+			.messageReplyAsArtifact(true)
+			.configureClient(
+					cb -> cb.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler)))
+			.build();
+
+		assertThat(agent.run("hello", RunIdentification.random(), false).result().output()).isEqualTo("Hello back");
+	}
+
+	@Test
+	void taskStatusMessageAsArtifactIsTheOutput() throws Exception {
+		AgentExecutor executor = (context, emitter) -> emitter
+			.complete(emitter.newAgentMessage(List.<Part<?>>of(new TextPart("Hello back")), null));
+		DefaultRequestHandler handler = handlerFor(executor);
+
+		Agent<String, String> agent = A2ARemoteAgent.builder(cardBuilder(false).build())
+			.inputType(String.class)
+			.outputType(String.class)
+			.messageReplyAsArtifact(true)
+			.configureClient(
+					cb -> cb.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler)))
+			.build();
+
+		assertThat(agent.run("hello", RunIdentification.random(), false).result().output()).isEqualTo("Hello back");
 	}
 
 }

@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -124,6 +125,12 @@ class A2ANativeRemoteAgentTests {
 
 	private A2ANativeRemoteAgent agentFor(AgentExecutor agentExecutor, boolean serverSupportsStreaming)
 			throws Exception {
+		return agentFor(agentExecutor, serverSupportsStreaming, builder -> {
+		});
+	}
+
+	private A2ANativeRemoteAgent agentFor(AgentExecutor agentExecutor, boolean serverSupportsStreaming,
+			Consumer<A2ANativeRemoteAgentBuilder> customizer) throws Exception {
 		AgentCard card = cardBuilder(serverSupportsStreaming).build();
 		InMemoryTaskStore taskStore = new InMemoryTaskStore();
 		MainEventBus eventBus = new MainEventBus();
@@ -151,11 +158,12 @@ class A2ANativeRemoteAgentTests {
 		ReflectionUtils.makeAccessible(f);
 		ReflectionUtils.setField(f, handler, 10);
 
-		return A2ANativeRemoteAgent.builder(card)
+		A2ANativeRemoteAgentBuilder builder = A2ANativeRemoteAgent.builder(card)
 			.configureClient(
 					cb -> cb.withTransport(InProcessClientTransport.class, new InProcessClientTransportConfig(handler)))
-			.enable(new CheckpointFeature())
-			.build();
+			.enable(new CheckpointFeature());
+		customizer.accept(builder);
+		return builder.build();
 	}
 
 	@Test
@@ -187,13 +195,83 @@ class A2ANativeRemoteAgentTests {
 			.run(List.of(new TextPart("hello")), RunIdentification.random(), clientStreaming)
 			.result();
 
-		assertThat(result.output()).hasSize(0);
-		AgentRunResultAssert.assertThat(result).hasMessagesSatisfying(msgs -> {
-			assertThat(msgs.get(0).getMessageType()).isEqualTo(MessageType.USER);
-			assertThat(msgs.get(0).getText()).isEqualTo("hello");
-			assertThat(msgs.get(1).getMessageType()).isEqualTo(MessageType.ASSISTANT);
-			assertThat(msgs.get(1).getText()).isEqualTo("Simple Reply");
-		});
+		AgentRunResultAssert.assertThat(result)
+			.hasOutputSatisfying(artifacts -> assertThat(artifacts).isEmpty())
+			.hasMessagesSatisfying(msgs -> {
+				assertThat(msgs.get(0).getMessageType()).isEqualTo(MessageType.USER);
+				assertThat(msgs.get(0).getText()).isEqualTo("hello");
+				assertThat(msgs.get(1).getMessageType()).isEqualTo(MessageType.ASSISTANT);
+				assertThat(msgs.get(1).getText()).isEqualTo("Simple Reply");
+			});
+	}
+
+	@ParameterizedTest(name = "serverStreaming={0}, clientStreaming={1}")
+	@MethodSource("streamingModes")
+	void messageReplyAsArtifact(boolean serverStreaming, boolean clientStreaming) throws Exception {
+		AgentExecutor executor = (context,
+				emitter) -> emitter.sendMessage(Message.builder()
+					.role(Role.ROLE_AGENT)
+					.messageId("reply-1")
+					.parts(new TextPart("first"), new TextPart("second"))
+					.metadata(Map.of("source", "test"))
+					.build());
+		A2ANativeRemoteAgent agent = agentFor(executor, serverStreaming,
+				builder -> builder.messageReplyAsArtifact(true));
+
+		AgentRunResult<List<Artifact>> result = agent
+			.run(List.of(new TextPart("hello")), RunIdentification.random(), clientStreaming)
+			.result();
+
+		AgentRunResultAssert.assertThat(result)
+			.hasOutputSatisfying(artifacts -> assertThat(artifacts).singleElement().satisfies(artifact -> {
+				assertThat(artifact.artifactId()).isEqualTo("reply-1");
+				assertThat(artifact.parts()).isEqualTo(List.of(new TextPart("first"), new TextPart("second")));
+				assertThat(artifact.metadata()).containsEntry("source", "test");
+			}));
+	}
+
+	@ParameterizedTest(name = "serverStreaming={0}, clientStreaming={1}")
+	@MethodSource("streamingModes")
+	void taskStatusMessageAsArtifact(boolean serverStreaming, boolean clientStreaming) throws Exception {
+		AgentExecutor executor = (context,
+				emitter) -> emitter.complete(Message.builder()
+					.role(Role.ROLE_AGENT)
+					.messageId("reply-1")
+					.parts(new TextPart("Job's done!"))
+					.metadata(Map.of("source", "test"))
+					.build());
+		A2ANativeRemoteAgent agent = agentFor(executor, serverStreaming,
+				builder -> builder.messageReplyAsArtifact(true));
+
+		AgentRunResult<List<Artifact>> result = agent
+			.run(List.of(new TextPart("hello")), RunIdentification.random(), clientStreaming)
+			.result();
+
+		AgentRunResultAssert.assertThat(result)
+			.hasOutputSatisfying(artifacts -> assertThat(artifacts).singleElement().satisfies(artifact -> {
+				assertThat(artifact.artifactId()).isEqualTo("reply-1");
+				assertThat(artifact.parts()).isEqualTo(List.of(new TextPart("Job's done!")));
+				assertThat(artifact.metadata()).containsEntry("source", "test");
+			}));
+	}
+
+	@ParameterizedTest(name = "serverStreaming={0}, clientStreaming={1}")
+	@MethodSource("streamingModes")
+	void taskArtifactsWinOverStatusMessage(boolean serverStreaming, boolean clientStreaming) throws Exception {
+		AgentExecutor executor = (context, emitter) -> {
+			emitter.addArtifact(List.<Part<?>>of(new TextPart("the artifact")));
+			emitter.complete(emitter.newAgentMessage(List.<Part<?>>of(new TextPart("Job's done!")), null));
+		};
+		A2ANativeRemoteAgent agent = agentFor(executor, serverStreaming,
+				builder -> builder.messageReplyAsArtifact(true));
+
+		AgentRunResult<List<Artifact>> result = agent
+			.run(List.of(new TextPart("hello")), RunIdentification.random(), clientStreaming)
+			.result();
+
+		AgentRunResultAssert.assertThat(result)
+			.hasOutputSatisfying(artifacts -> assertThat(artifacts).singleElement()
+				.satisfies(artifact -> assertThat(artifact.parts()).isEqualTo(List.of(new TextPart("the artifact")))));
 	}
 
 	@ParameterizedTest(name = "serverStreaming={0}, clientStreaming={1}")
@@ -493,7 +571,6 @@ class A2ANativeRemoteAgentTests {
 
 		// Per the A2A spec, a Message is the complete response: the server closes the
 		// stream after the first one, so the second is never delivered.
-		assertThat(result.output()).isEmpty();
 		AgentRunResultAssert.assertThat(result)
 			.hasMessageTypes(MessageType.USER, MessageType.ASSISTANT)
 			.hasMessageTexts("hello", "First reply");

@@ -89,6 +89,15 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 	}
 
 	/**
+	 * Set whether a message reply of the remote agent yields a single artifact.
+	 * @see A2ANativeRemoteAgentBuilder#messageReplyAsArtifact(boolean)
+	 */
+	public A2ARemoteAgentBuilder<I, O> messageReplyAsArtifact(boolean messageReplyAsArtifact) {
+		this.nativeBuilder.messageReplyAsArtifact(messageReplyAsArtifact);
+		return self();
+	}
+
+	/**
 	 * Customize the builder of the A2A clients.
 	 * @see A2ANativeRemoteAgentBuilder#configureClient(Consumer)
 	 */
@@ -145,7 +154,7 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 		else {
 			// Provide your own outputConverter logic to support these cases
 			throw new UnsupportedOperationException(
-					"Default conversion does not support more than one artifact result");
+					"Default conversion requires exactly one artifact, but got " + artifacts.size());
 		}
 	}
 
@@ -263,7 +272,7 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 		/**
 		 * Set the output type, which must be {@code String}, with the default output
 		 * converter returning the text of the single {@link TextPart} of the single
-		 * artifact of the task.
+		 * artifact of the reply.
 		 */
 		public <O> A2ARemoteAgentBuilder<I, O> outputType(ParameterizedTypeReference<O> outputType) {
 			Assert.notNull(outputType, "outputType must not be null");
@@ -288,7 +297,7 @@ public class A2ARemoteAgentBuilder<I, O> extends AbstractAgentBuilder<A2ARemoteA
 		/**
 		 * Set a {@code List} output type, whose element type must be {@code String}, with
 		 * the default element converter returning the text of the single {@link TextPart}
-		 * of each artifact of the task.
+		 * of each artifact of the reply.
 		 */
 		public <E> A2ARemoteAgentBuilder<I, List<E>> outputElementType(
 				ParameterizedTypeReference<E> outputElementType) {
