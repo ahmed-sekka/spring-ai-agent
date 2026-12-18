@@ -21,3 +21,4 @@ nbproject/
 **/.claude/settings.local.json
 **/.claude/worktrees
 .flattened-pom.xml
+**/.codex/config.toml
