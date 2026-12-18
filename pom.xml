@@ -75,7 +75,7 @@
 		<!-- Aligned with the version managed by the Spring Boot BOM -->
 		<kotlin.version>2.4.21</kotlin.version>
 		<stream-source.version>0.8.0</stream-source.version>
-		<a2a-java-sdk.version>1.4.0.Final</a2a-java-sdk.version>
+		<a2a-java-sdk.version>1.6.0.Final</a2a-java-sdk.version>
 
 		<!-- Build plugins -->
 		<maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>

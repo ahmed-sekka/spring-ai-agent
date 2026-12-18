@@ -44,6 +44,7 @@ import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.tasks.AgentEmitter;
 import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
+import org.a2aproject.sdk.server.tasks.PushNotificationSender;
 import org.a2aproject.sdk.spec.A2AClientException;
 import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
@@ -138,8 +139,8 @@ class AgentExecutorAdapterTests {
 		MainEventBus eventBus = new MainEventBus();
 		InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
 		// Push notifications are not under test: a no-op sender is enough
-		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, (event, task) -> {
-		}, queueManager);
+		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore,
+				PushNotificationSender.NOOP, queueManager);
 		eventBusProcessor.start();
 		DefaultRequestHandler handler = DefaultRequestHandler.builder()
 			.agentExecutor(this.agentExecutor)
@@ -483,8 +484,14 @@ class AgentExecutorAdapterTests {
 					.name("happy %s!".formatted(answer))
 					.parts(List.of(new TextPart("Happy birthday!")))
 					.build();
-				// transition to working
 				expectingClient
+					// the stream begins with the task updated with the answer
+					.expectToReceiveTaskEvent(e -> {
+						assertThat(e.getTask().status().state()).isEqualTo(TaskState.TASK_STATE_INPUT_REQUIRED);
+						assertThat(e.getTask().history()).last()
+							.satisfies(m -> assertThat(m.parts()).containsExactly(new TextPart(answer)));
+					})
+					// transition to working
 					.expectToReceiveTaskStatusUpdateEvent(
 							(e, su) -> assertThat(su.status().state()).isEqualTo(TaskState.TASK_STATE_WORKING))
 					.expectToReceiveTaskArtifactUpdateEvent((e, au) -> {

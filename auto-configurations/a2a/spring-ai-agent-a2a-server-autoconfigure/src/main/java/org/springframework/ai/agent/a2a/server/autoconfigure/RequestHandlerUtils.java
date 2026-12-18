@@ -26,6 +26,7 @@ import org.a2aproject.sdk.server.events.MainEventBusProcessor;
 import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.requesthandlers.RequestHandler;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
+import org.a2aproject.sdk.server.tasks.PushNotificationSender;
 
 import org.springframework.util.Assert;
 import org.springframework.util.ReflectionUtils;
@@ -43,8 +44,8 @@ public abstract class RequestHandlerUtils {
 		MainEventBus eventBus = new MainEventBus();
 		InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
 		// Push notifications are not supported: a no-op sender is enough
-		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, (event, task) -> {
-		}, queueManager);
+		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore,
+				PushNotificationSender.NOOP, queueManager);
 		DefaultRequestHandler requestHandler = DefaultRequestHandler.builder()
 			.agentExecutor(agentExecutor)
 			.taskStore(taskStore)

@@ -44,6 +44,7 @@ import org.a2aproject.sdk.server.events.MainEventBusProcessor;
 import org.a2aproject.sdk.server.requesthandlers.DefaultRequestHandler;
 import org.a2aproject.sdk.server.requesthandlers.RequestHandler;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
+import org.a2aproject.sdk.server.tasks.PushNotificationSender;
 import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
@@ -256,8 +257,8 @@ class SpringClientToSpringServerTests {
 			MainEventBus eventBus = new MainEventBus();
 			InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
 			// Push notifications are not under test: a no-op sender is enough
-			this.eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, (event, task) -> {
-			}, queueManager);
+			this.eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, PushNotificationSender.NOOP,
+					queueManager);
 			this.requestHandler = DefaultRequestHandler.builder()
 				.agentExecutor(agentExecutor)
 				.taskStore(taskStore)

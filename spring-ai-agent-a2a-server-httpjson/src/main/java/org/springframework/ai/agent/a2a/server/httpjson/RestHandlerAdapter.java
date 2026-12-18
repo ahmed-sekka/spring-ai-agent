@@ -76,7 +76,7 @@ public final class RestHandlerAdapter {
 
 	public ServerResponse getTask(ServerRequest request) {
 		return respond(this.restHandler.getTask(context(request, "GetTask"), NO_TENANT, request.pathVariable(TASK_ID),
-				intParam(request, "historyLength")));
+				request.param("historyLength").orElse(null)));
 	}
 
 	public ServerResponse cancelTask(ServerRequest request) throws Exception {
@@ -93,9 +93,9 @@ public final class RestHandlerAdapter {
 	public ServerResponse listTasks(ServerRequest request) {
 		return respond(this.restHandler.listTasks(context(request, "ListTasks"), NO_TENANT,
 				request.param("contextId").orElse(null), request.param("status").orElse(null),
-				intParam(request, "pageSize"), request.param("pageToken").orElse(null),
-				intParam(request, "historyLength"), request.param("statusTimestampAfter").orElse(null),
-				request.param("includeArtifacts").map(Boolean::valueOf).orElse(null)));
+				request.param("pageSize").orElse(null), request.param("pageToken").orElse(null),
+				request.param("historyLength").orElse(null), request.param("statusTimestampAfter").orElse(null),
+				request.param("includeArtifacts").orElse(null)));
 	}
 
 	public ServerResponse createTaskPushNotificationConfiguration(ServerRequest request) throws Exception {
@@ -111,10 +111,9 @@ public final class RestHandlerAdapter {
 	}
 
 	public ServerResponse listTaskPushNotificationConfigurations(ServerRequest request) {
-		Integer pageSize = intParam(request, "pageSize");
 		return respond(this.restHandler.listTaskPushNotificationConfigurations(
 				context(request, "ListTaskPushNotificationConfigs"), NO_TENANT, request.pathVariable(TASK_ID),
-				(pageSize != null) ? pageSize : 0, request.param("pageToken").orElse("")));
+				request.param("pageSize").orElse(null), request.param("pageToken").orElse(null)));
 	}
 
 	public ServerResponse deleteTaskPushNotificationConfiguration(ServerRequest request) {
@@ -125,10 +124,6 @@ public final class RestHandlerAdapter {
 
 	public ServerResponse getExtendedAgentCard(ServerRequest request) {
 		return respond(this.restHandler.getExtendedAgentCard(context(request, "GetExtendedAgentCard"), NO_TENANT));
-	}
-
-	private static @Nullable Integer intParam(ServerRequest request, String name) {
-		return request.param(name).map(Integer::valueOf).orElse(null);
 	}
 
 	private static ServerCallContext context(ServerRequest request, String method) {

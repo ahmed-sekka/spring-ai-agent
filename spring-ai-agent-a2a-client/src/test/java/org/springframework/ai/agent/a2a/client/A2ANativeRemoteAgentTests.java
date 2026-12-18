@@ -42,6 +42,7 @@ import org.a2aproject.sdk.server.requesthandlers.RequestHandler;
 import org.a2aproject.sdk.server.tasks.AgentEmitter;
 import org.a2aproject.sdk.server.tasks.InMemoryPushNotificationConfigStore;
 import org.a2aproject.sdk.server.tasks.InMemoryTaskStore;
+import org.a2aproject.sdk.server.tasks.PushNotificationSender;
 import org.a2aproject.sdk.spec.A2AError;
 import org.a2aproject.sdk.spec.AgentCapabilities;
 import org.a2aproject.sdk.spec.AgentCard;
@@ -136,8 +137,8 @@ class A2ANativeRemoteAgentTests {
 		MainEventBus eventBus = new MainEventBus();
 		InMemoryQueueManager queueManager = new InMemoryQueueManager(taskStore, eventBus);
 		// Push notifications are not under test: a no-op sender is enough.
-		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore, (event, task) -> {
-		}, queueManager);
+		MainEventBusProcessor eventBusProcessor = new MainEventBusProcessor(eventBus, taskStore,
+				PushNotificationSender.NOOP, queueManager);
 		eventBusProcessor.start();
 
 		DefaultRequestHandler handler = DefaultRequestHandler.builder()

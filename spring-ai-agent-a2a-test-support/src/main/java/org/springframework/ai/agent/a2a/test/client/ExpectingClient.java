@@ -71,6 +71,8 @@ public class ExpectingClient implements AutoCloseable {
 
 	private @Nullable String taskId;
 
+	private @Nullable String sentMessageId;
+
 	/**
 	 * Create an instance sending messages with the given client for the given task, if
 	 * any, typically to resume it.
@@ -93,8 +95,9 @@ public class ExpectingClient implements AutoCloseable {
 	 * @throws AssertionError if an expectation is not satisfied
 	 */
 	public void whenWeSend(List<Part<?>> parts) {
-		this.client.sendMessage(Message.builder().role(Role.ROLE_USER).parts(parts).taskId(this.taskId).build(),
-				List.of(this.consumer), null);
+		Message message = Message.builder().role(Role.ROLE_USER).parts(parts).taskId(this.taskId).build();
+		this.sentMessageId = message.messageId();
+		this.client.sendMessage(message, List.of(this.consumer), null);
 		try {
 			this.error.get(5, TimeUnit.SECONDS);
 			Assertions.assertThat(this.received.get())
@@ -272,9 +275,8 @@ public class ExpectingClient implements AutoCloseable {
 			}
 			else if (clientEvent instanceof TaskEvent te) {
 				captureTaskId(te.getTask());
-				// Should only be true in practice, but expressing it like this for
-				// consistency
-				if (te.getTask().status().state().isFinal() || te.getTask().status().state().isInterrupted()) {
+				if (te.getTask().status().state().isFinal()
+						|| (te.getTask().status().state().isInterrupted() && !isSentMessageEcho(te.getTask()))) {
 					ExpectingClient.this.error.complete(null);
 				}
 			}
@@ -287,6 +289,18 @@ public class ExpectingClient implements AutoCloseable {
 			else {
 				throw new AssertionError("Unsupported event");
 			}
+		}
+
+		/**
+		 * Whether the task is the one a stream begins with, as updated by the sent
+		 * message but before the agent processed it: when resuming a task, its state is
+		 * still the interrupted one that ended the previous interaction, without a status
+		 * message since the sent message moved it to the history.
+		 */
+		private boolean isSentMessageEcho(Task task) {
+			List<Message> history = task.history();
+			return task.status().message() == null && history != null && !history.isEmpty()
+					&& history.get(history.size() - 1).messageId().equals(ExpectingClient.this.sentMessageId);
 		}
 
 		private void captureTaskId(Task task) {
