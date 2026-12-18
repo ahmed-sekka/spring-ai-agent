@@ -359,14 +359,16 @@ public class A2ANativeRemoteAgent extends AbstractAgent<List<Part<?>>, List<Arti
 				}
 			}
 			else if (event instanceof TaskEvent taskEvent) {
-				this.context.getPipeline().publish(new A2ATaskEvent(path, taskEvent));
+				// Bound first, as a listener of the event may cancel the task
 				Task task = bind(taskEvent.getTask());
+				this.context.getPipeline().publish(new A2ATaskEvent(path, taskEvent));
 				recordTaskStatusMessageIfPresent(task);
 				reactToTaskState(task);
 			}
 			else if (event instanceof TaskUpdateEvent update) {
-				this.context.getPipeline().publish(new A2ATaskUpdateEvent(path, update));
+				// Bound first, as a listener of the event may cancel the task
 				Task task = bind(update.getTask());
+				this.context.getPipeline().publish(new A2ATaskUpdateEvent(path, update));
 				if (update.getUpdateEvent() instanceof TaskStatusUpdateEvent) {
 					recordTaskStatusMessageIfPresent(task);
 					reactToTaskState(task);
