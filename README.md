@@ -7,6 +7,7 @@ It provides agents that compose other agents, graph-based workflows, execution c
 
 See [the announcement blog post](https://spring.io/blog/2026/12/03/spring-ai-agent-announcement) for an overview of Spring AI Agent, as well as:
  - [Inside ModelGraphAgent: your agent as a graph](https://spring.io/blog/2026/12/09/spring-ai-modelgraphagent) blog post
+ - [Spring AI Agent meets A2A](https://spring.io/blog/2026/12/17/spring-ai-agent-meets-a2a) blog post
  - [DESIGN.md](DESIGN.md) for more details on the design and of the features supported.
 
 ## Getting started
