@@ -87,7 +87,9 @@ public final class ChatModelFrames {
 		return Flux.defer(() -> {
 			AtomicReference<@Nullable ChatResponse> aggregated = new AtomicReference<>();
 			Blocks blocks = new Blocks();
-			return new MessageAggregator().aggregate(chunks, aggregated::set)
+			// Hidden to disable fusion, with which Reactor may signal completion twice to
+			// the aggregator, the second time with an empty response
+			return new MessageAggregator().aggregate(chunks.hide(), aggregated::set)
 				.concatMapIterable(chunk -> deltas(chunk, blocks))
 				// The aggregator provides the response on completion, even of an empty
 				// stream

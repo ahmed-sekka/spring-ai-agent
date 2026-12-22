@@ -17,10 +17,12 @@
 package org.springframework.ai.chat.model.frame;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
 
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.part.MessagePart;
@@ -153,6 +155,21 @@ class ChatModelFramesTests {
 		assertThat(consumed).containsExactly(new TextDelta("Sunny"), new TextDelta(" in Paris"),
 				new TextComplete("Sunny in Paris"));
 		assertThat(response.getResult().getOutput().getText()).isEqualTo("Sunny in Paris");
+	}
+
+	/**
+	 * Repeated since it depends on the timing between the thread of the model and the
+	 * consumer: a few percents of the responses were empty.
+	 */
+	@Test
+	void responseStreamedFromAnotherThreadIsNotLost() {
+		List<ChatResponse> chunks = Collections.nCopies(40, response(TextPart.of("Sunny ")));
+		for (int i = 0; i < 5000; i++) {
+			ChatResponse response = ChatModelFrames
+				.consume(ChatModelFrames.from(Flux.fromIterable(chunks).publishOn(Schedulers.boundedElastic())));
+
+			assertThat(response.getResult().getOutput().getText()).isEqualTo("Sunny ".repeat(40));
+		}
 	}
 
 	@Test
