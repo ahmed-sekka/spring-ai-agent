@@ -220,12 +220,13 @@ class AsynchronousRunTests {
 					: (frame instanceof TextComplete complete) ? "TextComplete " + complete.text()
 							: "ToolCallComplete " + ((ToolCallComplete) frame).toolCall().name())
 			.containsExactly("ToolCallComplete getWeather", "Sunny", " in", " Paris", "TextComplete Sunny in Paris");
-		// The tools of the client are executed by its own tool loop, between the rounds
+		// The tools of the client are executed by its own tool loop, between the rounds,
+		// which does not give them the id of the call
 		assertThat(events).filteredOn(ToolCallStartedEvent.class::isInstance)
-			.containsExactly(new ToolCallStartedEvent("", "getWeather", "{\"city\":\"Paris\"}"));
+			.containsExactly(new ToolCallStartedEvent("", null, "getWeather", "{\"city\":\"Paris\"}"));
 		assertThat(events).filteredOn(ToolCallCompletedEvent.class::isInstance)
-			.containsExactly(
-					new ToolCallCompletedEvent("", "getWeather", "{\"city\":\"Paris\"}", "\"It's sunny in Paris\""));
+			.containsExactly(new ToolCallCompletedEvent("", null, "getWeather", "{\"city\":\"Paris\"}",
+					"\"It's sunny in Paris\""));
 		assertThat(weatherTools.invocations).hasValue(1);
 		assertThat(events).filteredOn(MessageEvent.class::isInstance)
 			.map(event -> ((MessageEvent) event).message().getMessageType())

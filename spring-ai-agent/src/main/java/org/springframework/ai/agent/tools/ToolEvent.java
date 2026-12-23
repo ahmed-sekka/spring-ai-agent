@@ -16,6 +16,8 @@
 
 package org.springframework.ai.agent.tools;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.ai.agent.AgentEvent;
 
 /**
@@ -23,6 +25,13 @@ import org.springframework.ai.agent.AgentEvent;
  * published outside the {@link ToolCallInterceptor}s: they carry the arguments given to
  * the interceptors and the result they returned, or the exception they threw, including
  * when an interceptor does not proceed.
+ * <p>
+ * The identifier of the tool call is the one of the
+ * {@link org.springframework.ai.chat.messages.AssistantMessage.ToolCall ToolCall}
+ * requested by the model, to relate its execution to the model frames and messages. It is
+ * {@code null} if the model provider supplies none, or if the tool is executed by a
+ * {@code ChatClient}, since a {@link org.springframework.ai.tool.ToolCallback} is not
+ * given the identifier of the call.
  *
  * @author Sebastien Deleuze
  * @author Eric Bottard
@@ -34,10 +43,11 @@ public sealed interface ToolEvent extends AgentEvent {
 	 * A tool call about to be executed.
 	 *
 	 * @param path the path of the context of the tool call
+	 * @param id the identifier of the tool call requested by the model, if known
 	 * @param name the tool name
 	 * @param arguments the tool arguments, as sent by the model, typically as JSON
 	 */
-	record ToolCallStartedEvent(String path, String name, String arguments) implements ToolEvent {
+	record ToolCallStartedEvent(String path, @Nullable String id, String name, String arguments) implements ToolEvent {
 	}
 
 	/**
@@ -46,22 +56,26 @@ public sealed interface ToolEvent extends AgentEvent {
 	 * ToolCallComplete} frame, which only means the model completed its request.
 	 *
 	 * @param path the path of the context of the tool call
+	 * @param id the identifier of the tool call requested by the model, if known
 	 * @param name the tool name
 	 * @param arguments the tool arguments, as sent by the model, typically as JSON
 	 * @param result the tool result, as sent back to the model, typically as JSON
 	 */
-	record ToolCallCompletedEvent(String path, String name, String arguments, String result) implements ToolEvent {
+	record ToolCallCompletedEvent(String path, @Nullable String id, String name, String arguments,
+			String result) implements ToolEvent {
 	}
 
 	/**
 	 * A tool call that failed, before the exception propagates.
 	 *
 	 * @param path the path of the context of the tool call
+	 * @param id the identifier of the tool call requested by the model, if known
 	 * @param name the tool name
 	 * @param arguments the tool arguments, as sent by the model, typically as JSON
 	 * @param error the exception the call failed with
 	 */
-	record ToolCallFailedEvent(String path, String name, String arguments, Exception error) implements ToolEvent {
+	record ToolCallFailedEvent(String path, @Nullable String id, String name, String arguments,
+			Exception error) implements ToolEvent {
 	}
 
 }

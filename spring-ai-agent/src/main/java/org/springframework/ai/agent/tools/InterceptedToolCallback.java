@@ -68,7 +68,8 @@ final class InterceptedToolCallback implements ToolCallback {
 	public String call(String toolInput, @Nullable ToolContext toolContext) {
 		String name = getToolDefinition().name();
 		String path = this.context.getPath();
-		this.context.getPipeline().publish(new ToolCallStartedEvent(path, name, toolInput));
+		// The id is null since a tool callback is not given the one of the tool call
+		this.context.getPipeline().publish(new ToolCallStartedEvent(path, null, name, toolInput));
 		String result;
 		try {
 			result = this.context.getPipeline()
@@ -79,10 +80,10 @@ final class InterceptedToolCallback implements ToolCallback {
 				.proceed(name, toolInput, this.context);
 		}
 		catch (RuntimeException ex) {
-			this.context.getPipeline().publish(new ToolCallFailedEvent(path, name, toolInput, ex));
+			this.context.getPipeline().publish(new ToolCallFailedEvent(path, null, name, toolInput, ex));
 			throw ex;
 		}
-		this.context.getPipeline().publish(new ToolCallCompletedEvent(path, name, toolInput, result));
+		this.context.getPipeline().publish(new ToolCallCompletedEvent(path, null, name, toolInput, result));
 		return result;
 	}
 

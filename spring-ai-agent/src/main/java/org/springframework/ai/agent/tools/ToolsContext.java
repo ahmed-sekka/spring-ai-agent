@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.ai.agent.ExecutionContext;
 import org.springframework.ai.agent.model.ModelAccessor;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallCompletedEvent;
@@ -38,6 +40,7 @@ import org.springframework.ai.tool.resolution.ToolCallbackResolver;
 import org.springframework.ai.tool.support.ToolUtils;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 /**
  * The tools of an agent, executing the tool calls requested by its model.
@@ -124,7 +127,9 @@ public class ToolsContext {
 	 */
 	public ToolResult executeToolCall(ToolCall toolCall, ExecutionContext context) {
 		String path = context.getPath();
-		context.getPipeline().publish(new ToolCallStartedEvent(path, toolCall.name(), toolCall.arguments()));
+		// Some model providers supply no id, which Spring AI can turn into an empty one
+		@Nullable String id = StringUtils.hasText(toolCall.id()) ? toolCall.id() : null;
+		context.getPipeline().publish(new ToolCallStartedEvent(path, id, toolCall.name(), toolCall.arguments()));
 		String result;
 		try {
 			result = context.getPipeline()
@@ -132,13 +137,14 @@ public class ToolsContext {
 				.proceed(toolCall.name(), toolCall.arguments(), context);
 		}
 		catch (RuntimeException ex) {
-			context.getPipeline().publish(new ToolCallFailedEvent(path, toolCall.name(), toolCall.arguments(), ex));
+			context.getPipeline().publish(new ToolCallFailedEvent(path, id, toolCall.name(), toolCall.arguments(), ex));
 			if (ex instanceof ToolExecutionException toolEx) {
 				return new ToolResult(toolCall, exceptionProcessor.process(toolEx));
 			}
 			throw ex;
 		}
-		context.getPipeline().publish(new ToolCallCompletedEvent(path, toolCall.name(), toolCall.arguments(), result));
+		context.getPipeline()
+			.publish(new ToolCallCompletedEvent(path, id, toolCall.name(), toolCall.arguments(), result));
 		return new ToolResult(toolCall, result);
 	}
 

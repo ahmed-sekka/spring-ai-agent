@@ -34,6 +34,7 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import reactor.core.publisher.Flux;
 
@@ -67,6 +68,7 @@ import org.springframework.ai.agent.tools.ToolEvent.ToolCallFailedEvent;
 import org.springframework.ai.agent.tools.ToolEvent.ToolCallStartedEvent;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.part.ReasoningPart;
@@ -84,6 +86,7 @@ import org.springframework.ai.graph.Node;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.util.Assert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -154,10 +157,10 @@ class AgentRunTests {
 		}
 
 		assertThat(events).filteredOn(ToolCallStartedEvent.class::isInstance)
-			.containsExactly(new ToolCallStartedEvent("", "getWeather", "{\"city\":\"Paris\"}"));
+			.containsExactly(new ToolCallStartedEvent("", "call-1", "getWeather", "{\"city\":\"Paris\"}"));
 		assertThat(events).filteredOn(ToolCallCompletedEvent.class::isInstance)
-			.containsExactly(
-					new ToolCallCompletedEvent("", "getWeather", "{\"city\":\"Paris\"}", "\"It's sunny in Paris\""));
+			.containsExactly(new ToolCallCompletedEvent("", "call-1", "getWeather", "{\"city\":\"Paris\"}",
+					"\"It's sunny in Paris\""));
 		assertThat(events).filteredOn(NodeStartedEvent.class::isInstance)
 			.map(event -> ((NodeStartedEvent) event).node())
 			.containsExactly("nodeSendInput", "nodeExecuteTool", "nodeSendToolResult");
@@ -165,6 +168,40 @@ class AgentRunTests {
 			.map(event -> ((MessageEvent) event).message().getMessageType())
 			.containsExactly(MessageType.USER, MessageType.ASSISTANT, MessageType.TOOL, MessageType.ASSISTANT);
 		assertThat(weatherTools.invocations).hasValue(1);
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = "")
+	void toolEventsCarryTheIdOfTheCallIfAny(String missingId) throws Exception {
+		ToolCall paris = new ToolCall(missingId, "function", "getWeather", "{\"city\":\"Paris\"}");
+		ToolCall unknown = new ToolCall("call-2", "function", "getWeather", "{\"city\":\"Atlantis\"}");
+		ScriptedChatModel chatModel = new ScriptedChatModel()
+			.reply(AssistantMessage.builder().content("").toolCalls(List.of(paris, unknown)).build())
+			.reply("Sunny in Paris");
+		ToolCallback getWeather = FunctionToolCallback.builder("getWeather", (Map<String, String> input) -> {
+			Assert.state("Paris".equals(input.get("city")), "Unknown city");
+			return "Sunny";
+		}).description("Get the weather").inputType(new ParameterizedTypeReference<Map<String, String>>() {
+		}).build();
+		Agent<String, String> agent = ModelGraphAgent.builder(ToolCallLoop.create(), chatModel)
+			.toolCallbacks(getWeather)
+			.build();
+
+		List<AgentEvent> events;
+		try (AgentRun<String> run = agent.run("Weather in Paris and Atlantis?")) {
+			events = drain(run.events());
+		}
+
+		assertThat(events).filteredOn(ToolCallStartedEvent.class::isInstance)
+			.map(event -> ((ToolCallStartedEvent) event).id())
+			.containsExactly(null, "call-2");
+		assertThat(events).filteredOn(ToolCallCompletedEvent.class::isInstance)
+			.map(event -> ((ToolCallCompletedEvent) event).id())
+			.containsExactly((String) null);
+		assertThat(events).filteredOn(ToolCallFailedEvent.class::isInstance)
+			.map(event -> ((ToolCallFailedEvent) event).id())
+			.containsExactly("call-2");
 	}
 
 	@Test
