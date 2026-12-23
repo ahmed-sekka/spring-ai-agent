@@ -17,6 +17,7 @@
 package org.springframework.ai.agent.checkpoint;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -25,6 +26,9 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunIdentification;
@@ -104,6 +108,31 @@ class FileCheckpointStoreTests {
 		assertThat(checkpointStore.getLatestSnapshot(runId)).isNull();
 		assertThat(checkpointStore.getLatestSnapshot(otherRunId)).extracting(ResumeState::getName).isEqualTo("other");
 		assertThat(filesIn(dir)).hasSize(1);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0.123456789012345678", "19.90", "19.9", "100.0", "1E+3", "1E+400" })
+	void keepsBigDecimalValues(String number, @TempDir Path dir) {
+		BigDecimal value = new BigDecimal(number);
+
+		assertThat(saveAndRestore(value, BigDecimal.class, dir)).isEqualTo(value);
+	}
+
+	@ParameterizedTest
+	@ValueSource(doubles = { 0.1, 19.9, 100.0, 1.0E10, 1.0E-5, Double.MAX_VALUE, Double.MIN_VALUE })
+	void keepsDoubleValuesWithoutADeclaredType(double value, @TempDir Path dir) {
+		assertThat(saveAndRestore(value, Object.class, dir)).isEqualTo(value);
+	}
+
+	private static <T> T saveAndRestore(Object value, Class<T> type, Path dir) {
+		FileCheckpointStore checkpointStore = new FileCheckpointStore(dir.toFile());
+		RunIdentification runId = RunIdentification.random();
+		JsonMapper jsonMapper = JsonMapper.shared();
+		checkpointStore.save(runId,
+				ResumeState.forLeaf("step", List.of(), Map.of(), null, jsonMapper.valueToTree(value)));
+		ResumeState restored = checkpointStore.getLatestSnapshot(runId);
+		assertThat(restored).isNotNull();
+		return jsonMapper.treeToValue(restored.getSerializedInputValue(), type);
 	}
 
 	private static ResumeState snapshot(String name) {

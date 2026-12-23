@@ -17,6 +17,7 @@
 package org.springframework.ai.agent.checkpoint;
 
 import java.io.File;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -188,6 +189,71 @@ class CheckpointFeatureTests {
 		assertThat(result.usage().getCompletionTokens()).isEqualTo(5);
 		assertThat(result.messages()).extracting(Message::getText)
 			.containsExactly("Weather in Paris?", "Sunny in Paris");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "memory", "file" })
+	void decimalsOfANodeOutputAreRestored(String kind, @TempDir File dir) {
+		CheckpointStore checkpointStore = (kind.equals("file") ? new FileCheckpointStore(dir)
+				: new InMemoryCheckpointStore());
+		Quote expected = new Quote(new BigDecimal("0.123456789012345678"), new BigDecimal("19.90"));
+		AtomicBoolean fail = new AtomicBoolean(true);
+		Node<String, Quote> quote = AgentNodes.builder("quote")
+			.inputType(String.class)
+			.outputType(Quote.class)
+			.action(item -> expected)
+			.build();
+		Node<Quote, Quote> pay = AgentNodes.builder("pay")
+			.inputType(Quote.class)
+			.outputType(Quote.class)
+			.action(received -> {
+				if (fail.get()) {
+					throw new IllegalStateException("simulated failure");
+				}
+				return received;
+			})
+			.build();
+		Agent<String, Quote> agent = GraphAgent.builder(Graph.sequence(quote).then(pay).build())
+			.enable(new CheckpointFeature(checkpointStore))
+			.build();
+		RunException e = assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result("book")).actual();
+
+		fail.set(false);
+
+		assertThat(agent.result("book", e.getRunId()).output()).isEqualTo(expected);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "memory", "file" })
+	void doublesOfAMapNodeOutputAreRestoredAsDoubles(String kind, @TempDir File dir) {
+		CheckpointStore checkpointStore = (kind.equals("file") ? new FileCheckpointStore(dir)
+				: new InMemoryCheckpointStore());
+		ParameterizedTypeReference<Map<String, Object>> mapType = new ParameterizedTypeReference<>() {
+		};
+		AtomicBoolean fail = new AtomicBoolean(true);
+		Node<String, Map<String, Object>> evaluate = AgentNodes.builder("evaluate")
+			.inputType(String.class)
+			.outputType(mapType)
+			.action(text -> Map.of("score", 0.85))
+			.build();
+		Node<Map<String, Object>, Double> readScore = AgentNodes.builder("readScore")
+			.inputType(mapType)
+			.outputType(Double.class)
+			.action(evaluation -> {
+				if (fail.get()) {
+					throw new IllegalStateException("simulated failure");
+				}
+				return (Double) evaluation.get("score");
+			})
+			.build();
+		Agent<String, Double> agent = GraphAgent.builder(Graph.sequence(evaluate).then(readScore).build())
+			.enable(new CheckpointFeature(checkpointStore))
+			.build();
+		RunException e = assertThatExceptionOfType(RunException.class).isThrownBy(() -> agent.result("text")).actual();
+
+		fail.set(false);
+
+		assertThat(agent.result("text", e.getRunId()).output()).isEqualTo(0.85);
 	}
 
 	@ParameterizedTest
@@ -1545,6 +1611,9 @@ class CheckpointFeatureTests {
 	 * inside the {@link ExecutionContext#getStorage()}.
 	 */
 	record Person(String firstName, String lastName) {
+	}
+
+	record Quote(BigDecimal rate, BigDecimal amount) {
 	}
 
 	record Forecast(String city, boolean sunny) {

@@ -19,6 +19,7 @@ package org.springframework.ai.agent.checkpoint;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -32,7 +33,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ValueNode;
 
 import org.springframework.ai.agent.ResumeState;
 import org.springframework.ai.agent.RunIdentification;
@@ -60,7 +64,10 @@ public class FileCheckpointStore implements CheckpointStore {
 
 	private final Path checkpointDir;
 
-	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+	private final JsonMapper jsonMapper = JsonMapper.builder()
+		.enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.nodeFactory(new LosslessJsonNodeFactory())
+		.build();
 
 	/**
 	 * Create a checkpoint store keeping its files in the given directory, created if
@@ -139,6 +146,26 @@ public class FileCheckpointStore implements CheckpointStore {
 		catch (NoSuchAlgorithmException ex) {
 			throw new IllegalStateException(ex);
 		}
+	}
+
+	/**
+	 * Keeps a decimal number as a {@code double} when that loses neither its precision
+	 * nor its scale, so that a {@code Double} restored without a declared type, like a
+	 * map value, does not become a {@link BigDecimal}.
+	 */
+	private static final class LosslessJsonNodeFactory extends JsonNodeFactory {
+
+		@Override
+		public ValueNode numberNode(@Nullable BigDecimal value) {
+			if (value != null) {
+				double doubleValue = value.doubleValue();
+				if (Double.isFinite(doubleValue) && value.equals(BigDecimal.valueOf(doubleValue))) {
+					return numberNode(doubleValue);
+				}
+			}
+			return super.numberNode(value);
+		}
+
 	}
 
 }
